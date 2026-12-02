@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ApiError, apiRequest } from "./api";
 import App from "./App";
+import LoginPage from "./pages/LoginPage";
 import Register from "./pages/Register";
 
 const ACCESS_TOKEN_KEY = "enjoint_access_token";
@@ -12,6 +13,7 @@ function AuthGate() {
   const [accessToken, setAccessToken] = useState(initialToken);
   const [user, setUser] = useState(null);
   const [view, setView] = useState(initialToken ? "checking" : "register");
+  const [authNotice, setAuthNotice] = useState("");
   const [restoreError, setRestoreError] = useState("");
   const [retryCount, setRetryCount] = useState(0);
 
@@ -34,7 +36,8 @@ function AuthGate() {
           window.sessionStorage.removeItem(ACCESS_TOKEN_KEY);
           setAccessToken(null);
           setUser(null);
-          setView("register");
+          setAuthNotice("Your session has expired. Please sign in again.");
+          setView("login");
           return;
         }
 
@@ -51,7 +54,18 @@ function AuthGate() {
     window.sessionStorage.setItem(ACCESS_TOKEN_KEY, authResponse.access_token);
     setAccessToken(authResponse.access_token);
     setUser(authResponse.user);
+    setAuthNotice("");
     setView("app");
+  };
+
+  const handleLoggedIn = handleRegistered;
+
+  const handleSessionEnded = (message) => {
+    window.sessionStorage.removeItem(ACCESS_TOKEN_KEY);
+    setAccessToken(null);
+    setUser(null);
+    setAuthNotice(message);
+    setView("login");
   };
 
   if (view === "checking") {
@@ -84,12 +98,31 @@ function AuthGate() {
   }
 
   if (view === "register") {
-    return <Register onRegistered={handleRegistered} />;
+    return (
+      <Register
+        onRegistered={handleRegistered}
+        onShowLogin={() => setView("login")}
+      />
+    );
+  }
+
+  if (view === "login") {
+    return (
+      <LoginPage
+        notice={authNotice}
+        onLogin={handleLoggedIn}
+        onShowRegister={() => {
+          setAuthNotice("");
+          setView("register");
+        }}
+      />
+    );
   }
 
   return (
     <App
       accessToken={accessToken}
+      onSessionEnded={handleSessionEnded}
       onUserUpdated={setUser}
       user={user}
     />

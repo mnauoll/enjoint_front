@@ -26,7 +26,7 @@ function getSavedProfileGender() {
   }
 }
 
-function App({ accessToken, onUserUpdated, user }) {
+function App({ accessToken, onSessionEnded, onUserUpdated, user }) {
   const [activeTab, setActiveTab] = useState("Explore Map");
   const [events, setEvents] = useState([]);
   const [eventsLoading, setEventsLoading] = useState(true);
@@ -370,6 +370,7 @@ function App({ accessToken, onUserUpdated, user }) {
           accessToken={accessToken}
           isDark={isDark}
           onUserUpdated={onUserUpdated}
+          onSessionEnded={onSessionEnded}
           setIsDark={setIsDark}
           onTabChange={setActiveTab}
           onProfileSaved={(profile) => setUserGender(profile.gender)}

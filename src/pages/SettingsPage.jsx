@@ -13,57 +13,63 @@ import {
 import AppHeader from "../components/AppHeader";
 import { apiRequest } from "../api";
 
-const PROFILE_STORAGE_KEY = "enjoint-profile";
-const PREFERENCES_STORAGE_KEY = "enjoint-preferences";
 const INTERESTS = [
-  "Photography",
-  "Shopping",
-  "Karaoke",
-  "Cooking",
-  "Yoga",
-  "Tennis",
-  "Run",
-  "Art",
-  "Drink",
-  "Video games",
-  "Extreme",
-  "Music",
-  "Swimming",
-  "Traveling",
+  { id: "photography", label: "Photography" },
+  { id: "shopping", label: "Shopping" },
+  { id: "karaoke", label: "Karaoke" },
+  { id: "cooking", label: "Cooking" },
+  { id: "yoga", label: "Yoga" },
+  { id: "tennis", label: "Tennis" },
+  { id: "run", label: "Run" },
+  { id: "art", label: "Art" },
+  { id: "drink", label: "Drink" },
+  { id: "videogames", label: "Video games" },
+  { id: "extreme", label: "Extreme" },
+  { id: "music", label: "Music" },
+  { id: "swimming", label: "Swimming" },
+  { id: "traveling", label: "Traveling" },
 ];
-const PROFILE_DEFAULTS = {
-  username: "alexmorgan",
-  age: "26",
-  gender: "Man",
-  description: "Coffee, concerts and meeting new people. Always up for a good conversation!",
-  interests: ["Shopping", "Run", "Music", "Traveling"],
-  instagram: "@alexmorgan",
-  photo: "",
-};
-const PREFERENCES_DEFAULTS = {
-  pushNotifications: true,
-  eventUpdates: true,
-  city: "Poznań, Poland",
-  showLocation: false,
-};
 
-function readStorage(key, fallback) {
-  try {
-    const stored = window.localStorage.getItem(key);
-    return stored ? { ...fallback, ...JSON.parse(stored) } : fallback;
-  } catch (error) {
-    console.error(`Unable to load ${key}:`, error);
-    return fallback;
-  }
+function normalizeInterests(interests) {
+  const normalizedInterests = interests.map((interest) => {
+    const normalizedValue = interest.trim().toLowerCase().replace(/[\s_-]+/g, "");
+    const matchingInterest = INTERESTS.find(({ id, label }) =>
+      [id, label].some(
+        (value) => value.toLowerCase().replace(/[\s_-]+/g, "") === normalizedValue,
+      ),
+    );
+    return matchingInterest?.id || interest.trim();
+  });
+
+  return [...new Set(normalizedInterests)];
 }
 
-function writeStorage(key, value) {
-  try {
-    window.localStorage.setItem(key, JSON.stringify(value));
-  } catch (error) {
-    console.error(`Unable to save ${key}:`, error);
-    throw new Error("Your changes could not be saved in this browser.");
-  }
+function getProfileFromUser(user) {
+  return {
+    username: user?.username || "",
+    age: user?.age == null ? "" : String(user.age),
+    gender: user?.gender || "",
+    description: user?.bio || "",
+    interests: Array.isArray(user?.interests)
+      ? normalizeInterests(user.interests)
+      : [],
+    instagram: user?.instagramHandle || "",
+    instagramConnected: Boolean(user?.instagramConnected),
+    photo: user?.photo || "",
+  };
+}
+
+function getPreferencesFromUser(user, theme) {
+  return {
+    pushNotifications: user?.pushEnabled ?? true,
+    eventUpdates: user?.eventUpdatesEnabled ?? true,
+    city: user?.city || "",
+    showLocation: user?.showLocation ?? false,
+    locationEnabled: user?.locationEnabled ?? false,
+    isManualLocation: user?.isManualLocation ?? false,
+    coords: user?.coords || null,
+    theme,
+  };
 }
 
 function SettingsDialog({ title, children, isDark, onClose, labelledBy }) {
@@ -161,35 +167,38 @@ export default function SettingsPage({
   accessToken,
   isDark,
   onProfileSaved,
+  onSessionEnded,
   onTabChange,
   onUserUpdated,
   setIsDark,
   user,
 }) {
   const [activeSection, setActiveSection] = useState("profile");
-  const [savedProfile, setSavedProfile] = useState(() => readStorage(PROFILE_STORAGE_KEY, PROFILE_DEFAULTS));
+  const [savedProfile, setSavedProfile] = useState(() => getProfileFromUser(user));
   const [profile, setProfile] = useState(savedProfile);
-  const [savedPreferences, setSavedPreferences] = useState(() => readStorage(PREFERENCES_STORAGE_KEY, PREFERENCES_DEFAULTS));
+  const [savedPreferences, setSavedPreferences] = useState(() =>
+    getPreferencesFromUser(user, isDark ? "dark" : "light"),
+  );
   const [preferences, setPreferences] = useState(savedPreferences);
   const [profilePhoto, setProfilePhoto] = useState(() =>
-    user ? user.photo || "" : readStorage(PROFILE_STORAGE_KEY, PROFILE_DEFAULTS).photo,
+    user?.photo || "",
   );
   const [isSavingProfile, setIsSavingProfile] = useState(false);
+  const [isSavingPreferences, setIsSavingPreferences] = useState(false);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const [dialog, setDialog] = useState("");
-  const [email, setEmail] = useState(() => {
-    try {
-      return window.localStorage.getItem("enjoint-email") || "alex.morgan@gmail.com";
-    } catch (storageError) {
-      console.error("Unable to load saved email:", storageError);
-      return "alex.morgan@gmail.com";
-    }
-  });
+  const [email, setEmail] = useState(user?.email || "");
   const [emailDraft, setEmailDraft] = useState(email);
+  const [emailCodeRequested, setEmailCodeRequested] = useState(false);
+  const [emailVerificationCode, setEmailVerificationCode] = useState("");
+  const [isSavingEmail, setIsSavingEmail] = useState(false);
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [isSavingPassword, setIsSavingPassword] = useState(false);
+  const [deletePassword, setDeletePassword] = useState("");
+  const [isSavingAccountAction, setIsSavingAccountAction] = useState(false);
   const [instagramDraft, setInstagramDraft] = useState(profile.instagram);
   const [editingInstagram, setEditingInstagram] = useState(false);
 
@@ -211,27 +220,55 @@ export default function SettingsPage({
     setStatus("");
     setError("");
   };
+  const updateManualCity = (city) => {
+    setPreferences((current) => ({
+      ...current,
+      city,
+      locationEnabled: true,
+      isManualLocation: true,
+      coords: null,
+    }));
+    setStatus("");
+    setError("");
+  };
 
   const handleThemeChange = (theme) => {
     const updatedPreferences = { ...preferences, theme };
     try {
-      writeStorage(PREFERENCES_STORAGE_KEY, updatedPreferences);
+      window.localStorage.setItem("theme", theme);
       setPreferences(updatedPreferences);
       setSavedPreferences((current) => ({ ...current, theme }));
       setIsDark(theme === "dark");
       setStatus(`Switched to ${theme} theme.`);
       setError("");
     } catch (saveError) {
-      setError(saveError.message);
+      console.error("Unable to save selected theme:", saveError);
+      setError("The theme could not be saved in this browser.");
     }
   };
 
   const saveProfile = async () => {
+    const username = profile.username.trim();
+    const age = Number(profile.age);
+    const bio = profile.description.trim();
     const interestsChanged =
       profile.interests.length !== savedProfile.interests.length ||
       profile.interests.some(
         (interest, index) => interest !== savedProfile.interests[index],
       );
+
+    if (!username || username.length > 80) {
+      setError("Enter a username between 1 and 80 characters.");
+      return;
+    }
+    if (!Number.isInteger(age) || age < 1) {
+      setError("Enter a valid age.");
+      return;
+    }
+    if (!bio || bio.length > 1000) {
+      setError("Enter a bio between 1 and 1000 characters.");
+      return;
+    }
     if (interestsChanged && profile.interests.length < 4) {
       setError("Select at least four interests before saving.");
       return;
@@ -242,23 +279,29 @@ export default function SettingsPage({
     setError("");
 
     try {
-      let savedPhoto = profilePhoto;
-      if (profilePhoto !== (user?.photo || "")) {
-        const updatedUser = await apiRequest("/users/me", {
-          method: "PATCH",
-          token: accessToken,
-          body: JSON.stringify({ photo: profilePhoto || null }),
-        });
-        savedPhoto = updatedUser.photo || "";
-        onUserUpdated?.(updatedUser);
-      }
-
-      const profileToSave = { ...profile, photo: savedPhoto };
-      writeStorage(PROFILE_STORAGE_KEY, profileToSave);
+      const updatedUser = await apiRequest("/users/me", {
+        method: "PATCH",
+        token: accessToken,
+        body: JSON.stringify({
+          username,
+          age,
+          gender: profile.gender,
+          bio,
+          interests: profile.interests,
+          photo: profilePhoto || null,
+          instagramHandle: profile.instagram.trim(),
+          instagramConnected: Boolean(
+            profile.instagramConnected && profile.instagram.trim(),
+          ),
+        }),
+      });
+      const profileToSave = getProfileFromUser(updatedUser);
       setSavedProfile(profileToSave);
-      setProfilePhoto(savedPhoto);
+      setProfile(profileToSave);
+      setProfilePhoto(profileToSave.photo);
+      onUserUpdated?.(updatedUser);
       onProfileSaved?.(profileToSave);
-      setStatus("Profile photo synced to your account; other profile settings are saved in this browser.");
+      setStatus("Profile changes saved to your account.");
     } catch (saveError) {
       setError(saveError.message);
     } finally {
@@ -266,15 +309,36 @@ export default function SettingsPage({
     }
   };
 
-  const savePreferences = () => {
+  const savePreferences = async () => {
+    setIsSavingPreferences(true);
+    setStatus("");
+    setError("");
     try {
-      writeStorage(PREFERENCES_STORAGE_KEY, preferences);
-      setSavedPreferences(preferences);
-      setIsDark(preferences.theme === "light" ? false : preferences.theme === "dark" ? true : isDark);
-      setStatus("Preferences saved.");
-      setError("");
+      const updatedUser = await apiRequest("/users/me", {
+        method: "PATCH",
+        token: accessToken,
+        body: JSON.stringify({
+          pushEnabled: preferences.pushNotifications,
+          eventUpdatesEnabled: preferences.eventUpdates,
+          city: preferences.city.trim(),
+          showLocation: preferences.showLocation,
+          locationEnabled: preferences.locationEnabled,
+          isManualLocation: preferences.isManualLocation,
+          coords: preferences.coords,
+        }),
+      });
+      const saved = getPreferencesFromUser(
+        updatedUser,
+        preferences.theme || (isDark ? "dark" : "light"),
+      );
+      setSavedPreferences(saved);
+      setPreferences(saved);
+      onUserUpdated?.(updatedUser);
+      setStatus("Preferences saved to your account.");
     } catch (saveError) {
       setError(saveError.message);
+    } finally {
+      setIsSavingPreferences(false);
     }
   };
 
@@ -326,34 +390,83 @@ export default function SettingsPage({
     }
   };
 
-  const handleEmailSave = (event) => {
+  const handleEmailSave = async (event) => {
     event.preventDefault();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailDraft)) {
+    const normalizedEmail = emailDraft.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
       setError("Enter a valid email address.");
       return;
     }
+
+    if (!emailCodeRequested && normalizedEmail === email.toLowerCase()) {
+      setError("Enter a different email address.");
+      return;
+    }
+    if (emailCodeRequested && !/^\d{6}$/.test(emailVerificationCode)) {
+      setError("Enter the 6-digit verification code.");
+      return;
+    }
+
+    setIsSavingEmail(true);
+    setStatus("");
+    setError("");
     try {
-      window.localStorage.setItem("enjoint-email", emailDraft);
-      setEmail(emailDraft);
-      setStatus("Email updated in this demo. Email verification is not connected.");
-      setError("");
-    } catch (storageError) {
-      console.error("Unable to save email:", storageError);
-      setError("The email could not be saved in this browser.");
+      if (!emailCodeRequested) {
+        const result = await apiRequest("/users/me/email-change-requests", {
+          method: "POST",
+          token: accessToken,
+          body: JSON.stringify({ newEmail: normalizedEmail }),
+        });
+        setEmailCodeRequested(true);
+        setStatus(result.message || "If the address can be used, a verification code has been sent.");
+        return;
+      }
+
+      const updatedUser = await apiRequest(
+        "/users/me/email-change-requests/verify",
+        {
+          method: "POST",
+          token: accessToken,
+          body: JSON.stringify({ code: emailVerificationCode }),
+        },
+      );
+      setEmail(updatedUser.email);
+      onUserUpdated?.(updatedUser);
+      onSessionEnded?.(
+        `Email updated to ${updatedUser.email}. Sign in again to continue.`,
+      );
+    } catch (saveError) {
+      setError(saveError.message);
+    } finally {
+      setIsSavingEmail(false);
     }
   };
 
-  const handlePasswordUpdate = (event) => {
+  const handlePasswordUpdate = async (event) => {
     event.preventDefault();
-    if (!currentPassword || newPassword.length < 8 || newPassword !== confirmPassword) {
-      setError("Enter your current password, choose at least 8 characters, and make both new passwords match.");
+    if (!currentPassword || newPassword.length < 6 || newPassword !== confirmPassword) {
+      setError("Enter your current password, choose at least 6 characters, and make both new passwords match.");
       return;
     }
-    setStatus("Password update is not connected to an authentication service in this demo.");
+
+    setIsSavingPassword(true);
+    setStatus("");
     setError("");
-    setCurrentPassword("");
-    setNewPassword("");
-    setConfirmPassword("");
+    try {
+      await apiRequest("/users/me/password", {
+        method: "PATCH",
+        token: accessToken,
+        body: JSON.stringify({
+          currentPassword,
+          newPassword,
+        }),
+      });
+      onSessionEnded?.("Password changed. Sign in with your new password.");
+    } catch (saveError) {
+      setError(saveError.message);
+    } finally {
+      setIsSavingPassword(false);
+    }
   };
 
   const handleAllowLocation = () => {
@@ -362,8 +475,17 @@ export default function SettingsPage({
       return;
     }
     navigator.geolocation.getCurrentPosition(
-      () => {
-        setStatus("Location access was granted by your browser.");
+      (position) => {
+        setPreferences((current) => ({
+          ...current,
+          locationEnabled: true,
+          isManualLocation: false,
+          coords: {
+            lat: position.coords.latitude,
+            lng: position.coords.longitude,
+          },
+        }));
+        setStatus("Location selected. Save preferences to update your account.");
         setError("");
       },
       (locationError) => {
@@ -374,13 +496,38 @@ export default function SettingsPage({
     );
   };
 
-  const handleConfirmAccountAction = () => {
-    setDialog("");
-    setStatus(
-      dialog === "delete"
-        ? "Account deletion is not connected in this demo. No account data was deleted."
-        : "Sign-out is not connected in this demo.",
-    );
+  const handleConfirmAccountAction = async () => {
+    if (dialog === "signout") {
+      onSessionEnded?.("You have signed out.");
+      return;
+    }
+    if (!deletePassword) {
+      setError("Enter your password to delete your account.");
+      return;
+    }
+
+    setIsSavingAccountAction(true);
+    setError("");
+    try {
+      await apiRequest("/users/me", {
+        method: "DELETE",
+        token: accessToken,
+        body: JSON.stringify({ currentPassword: deletePassword }),
+      });
+      onSessionEnded?.("Your account has been deleted. You can register again.");
+    } catch (saveError) {
+      setError(saveError.message);
+    } finally {
+      setIsSavingAccountAction(false);
+    }
+  };
+
+  const cancelEmailChange = () => {
+    setEmailDraft(email);
+    setEmailVerificationCode("");
+    setEmailCodeRequested(false);
+    setStatus("");
+    setError("");
   };
 
   const tabs = [
@@ -498,8 +645,8 @@ export default function SettingsPage({
               <SettingsPanel isDark={isDark} title="Hobbies and interests">
                 <p className={`mt-2 text-[10px] ${mutedText}`}>Select at least four interests to help people find common ground.</p>
                 <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-                  {INTERESTS.map((interest) => {
-                    const selected = profile.interests.includes(interest);
+                  {INTERESTS.map(({ id, label }) => {
+                    const selected = profile.interests.includes(id);
                     return (
                       <button
                         aria-pressed={selected}
@@ -510,16 +657,16 @@ export default function SettingsPage({
                               ? "border-[#252d37] bg-[#1b222c] hover:border-[#ff7fc0]"
                               : "border-gray-200 bg-gray-100 hover:border-[#ff7fc0]"
                         }`}
-                        key={interest}
+                        key={id}
                         onClick={() => updateProfile(
                           "interests",
                           selected
-                            ? profile.interests.filter((item) => item !== interest)
-                            : [...profile.interests, interest],
+                            ? profile.interests.filter((item) => item !== id)
+                            : [...profile.interests, id],
                         )}
                         type="button"
                       >
-                        {interest}
+                        {label}
                       </button>
                     );
                   })}
@@ -529,21 +676,24 @@ export default function SettingsPage({
                 </p>
               </SettingsPanel>
 
-              <SettingsPanel isDark={isDark} title="Instagram · Optional">
-                <p className={`mt-3 text-[10px] ${mutedText}`}>Connected Instagram account</p>
+              <SettingsPanel isDark={isDark} title="Instagram username · Optional">
+                <p className={`mt-3 text-[10px] ${mutedText}`}>Instagram username saved on your profile</p>
                 {editingInstagram ? (
                   <input
                     aria-label="Instagram username"
                     className={`${inputClass} mt-2`}
                     onChange={(event) => setInstagramDraft(event.target.value)}
+                    maxLength={255}
                     value={instagramDraft}
                   />
                 ) : (
                   <div className={`mt-2 h-10 rounded-full border px-3 py-2.5 text-xs ${isDark ? "border-[#303843] bg-[#1b222c]" : "border-gray-200 bg-gray-100"}`}>
-                    {profile.instagram || "Not connected"}
+                    {profile.instagram || "Not set"}
                   </div>
                 )}
-                <p className={`mt-2 text-[9px] ${mutedText}`}>Example connection · You can edit or disconnect this account.</p>
+                <p className={`mt-2 text-[9px] ${mutedText}`}>
+                  This stores the username only; it does not connect to Instagram.
+                </p>
                 <div className="mt-3 flex flex-wrap gap-2">
                   <ActionButton
                     onClick={() => {
@@ -556,14 +706,15 @@ export default function SettingsPage({
                       }
                     }}
                   >
-                    {editingInstagram ? "Save connection" : "Edit connection"}
+                    {editingInstagram ? "Save username" : "Edit username"}
                   </ActionButton>
                   <ActionButton onClick={() => {
                     updateProfile("instagram", "");
+                    updateProfile("instagramConnected", false);
                     setInstagramDraft("");
                     setEditingInstagram(false);
                   }}>
-                    Disconnect
+                    Remove username
                   </ActionButton>
                 </div>
               </SettingsPanel>
@@ -571,11 +722,21 @@ export default function SettingsPage({
 
             <SettingsPanel isDark={isDark} title="Your profile">
               <p className="mt-4 text-sm font-bold">{profile.username || "Your username"}</p>
-              <p className={`mt-2 text-[10px] ${mutedText}`}>{profile.age} · {profile.gender} · Poznań</p>
+              <p className={`mt-2 text-[10px] ${mutedText}`}>
+                {profile.age} · {profile.gender} · {preferences.city || "City not set"}
+              </p>
               <p className={`mt-4 border-t border-current/10 pt-3 text-[10px] leading-relaxed ${mutedText}`}>
                 {profile.description || "Add a short bio to tell people a little about yourself."}
               </p>
-              <p className="mt-3 text-[9px] leading-relaxed text-[#e65a9c]">{profile.interests.join(" · ")}</p>
+              <p className="mt-3 text-[9px] leading-relaxed text-[#e65a9c]">
+                {profile.interests
+                  .map(
+                    (interest) =>
+                      INTERESTS.find((option) => option.id === interest)?.label ||
+                      interest,
+                  )
+                  .join(" · ")}
+              </p>
               <p className={`mt-3 text-[9px] ${mutedText}`}>Changes appear on your profile after you save.</p>
             </SettingsPanel>
           </div>
@@ -586,11 +747,45 @@ export default function SettingsPage({
             <div className="grid gap-4">
               <SettingsPanel isDark={isDark} title="Email address">
                 <form onSubmit={handleEmailSave}>
-                  <TextField isDark={isDark} label="Email" onChange={setEmailDraft} type="email" value={emailDraft} />
-                  <p className={`mt-2 text-[9px] ${mutedText}`}>Your verified registration email. A new address will need verification.</p>
+                  <p className={`mb-2 text-[10px] ${mutedText}`}>Current email: {email}</p>
+                  <TextField
+                    disabled={emailCodeRequested || isSavingEmail}
+                    isDark={isDark}
+                    label="New email"
+                    onChange={setEmailDraft}
+                    type="email"
+                    value={emailDraft}
+                  />
+                  {emailCodeRequested && (
+                    <div className="mt-3">
+                      <TextField
+                        autoComplete="one-time-code"
+                        inputMode="numeric"
+                        isDark={isDark}
+                        label="6-digit verification code"
+                        maxLength={6}
+                        onChange={setEmailVerificationCode}
+                        required
+                        value={emailVerificationCode}
+                      />
+                    </div>
+                  )}
+                  <p className={`mt-2 text-[9px] ${mutedText}`}>
+                    {emailCodeRequested
+                      ? "Enter the code sent to the new address. You will need to sign in again after verification."
+                      : "Changing your email requires verification and will sign you out."}
+                  </p>
                   <div className="mt-3 flex gap-2">
-                    <ActionButton onClick={() => setEmailDraft(email)}>Cancel</ActionButton>
-                    <ActionButton primary type="submit">Save email</ActionButton>
+                    <ActionButton disabled={isSavingEmail} onClick={cancelEmailChange}>
+                      Cancel
+                    </ActionButton>
+                    <ActionButton disabled={isSavingEmail} primary type="submit">
+                      {isSavingEmail
+                        ? "Please wait..."
+                        : emailCodeRequested
+                          ? "Verify and update"
+                          : "Send verification code"}
+                    </ActionButton>
                   </div>
                 </form>
               </SettingsPanel>
@@ -602,14 +797,18 @@ export default function SettingsPage({
                     <TextField isDark={isDark} label="New password" onChange={setNewPassword} placeholder="Enter a new password" type="password" value={newPassword} />
                     <TextField isDark={isDark} label="Confirm new password" onChange={setConfirmPassword} placeholder="Re-enter new password" type="password" value={confirmPassword} />
                   </div>
-                  <p className={`text-[9px] ${mutedText}`}>Your password is never displayed. Authentication updates are demo-only.</p>
+                  <p className={`text-[9px] ${mutedText}`}>
+                    Use at least 6 characters. You will need to sign in again after changing your password.
+                  </p>
                   <div className="flex gap-2">
-                    <ActionButton onClick={() => {
+                    <ActionButton disabled={isSavingPassword} onClick={() => {
                       setCurrentPassword("");
                       setNewPassword("");
                       setConfirmPassword("");
                     }}>Cancel</ActionButton>
-                    <ActionButton primary type="submit">Update password</ActionButton>
+                    <ActionButton disabled={isSavingPassword} primary type="submit">
+                      {isSavingPassword ? "Updating..." : "Update password"}
+                    </ActionButton>
                   </div>
                 </form>
               </SettingsPanel>
@@ -620,20 +819,27 @@ export default function SettingsPage({
                     <p className="text-xs font-semibold">Sign out</p>
                     <p className={`mt-1 text-[9px] ${mutedText}`}>Leave this session without deleting your account.</p>
                   </div>
-                  <ActionButton onClick={() => setDialog("signout")}>Sign out</ActionButton>
+                  <ActionButton onClick={() => {
+                    setError("");
+                    setDialog("signout");
+                  }}>Sign out</ActionButton>
                 </div>
                 <div className="mt-3 flex items-center justify-between gap-3">
                   <div>
                     <p className="text-xs font-semibold text-[#d04760]">Delete account</p>
                     <p className={`mt-1 text-[9px] ${mutedText}`}>Permanently remove your account and profile.</p>
                   </div>
-                  <ActionButton danger onClick={() => setDialog("delete")}>Delete account</ActionButton>
+                  <ActionButton danger onClick={() => {
+                    setError("");
+                    setDeletePassword("");
+                    setDialog("delete");
+                  }}>Delete account</ActionButton>
                 </div>
               </SettingsPanel>
             </div>
 
             <SettingsPanel isDark={isDark} title="Account identification">
-              <p className="mt-4 text-xs font-semibold">Alex Morgan · {profile.username}</p>
+              <p className="mt-4 text-xs font-semibold">{user?.username || profile.username}</p>
               <p className={`mt-3 text-[9px] ${mutedText}`}>Your ID</p>
               <p className="mt-2 select-all font-mono text-lg font-bold tracking-wide">{friendId || "Not available"}</p>
               <p className={`mt-2 text-[9px] leading-relaxed ${mutedText}`}>This ID is permanent and cannot be changed. Share it with friends so they can find your account.</p>
@@ -670,11 +876,16 @@ export default function SettingsPage({
                     <p className="text-xs font-semibold">Location access · Managed by browser</p>
                     <p className={`mt-1 text-[9px] ${mutedText}`}>Allow access in browser settings to use your current location.</p>
                   </div>
-                  <ActionButton onClick={handleAllowLocation}><MapPin size={12} /> Allow location</ActionButton>
+                  <ActionButton onClick={handleAllowLocation}>
+                    <MapPin size={12} />
+                    {preferences.locationEnabled && !preferences.isManualLocation
+                      ? "Refresh location"
+                      : "Allow location"}
+                  </ActionButton>
                 </div>
                 <label className="mt-4 grid gap-1.5 text-[10px] font-medium">
                   Manual city
-                  <input className={inputClass} onChange={(event) => updatePreference("city", event.target.value)} value={preferences.city} />
+                  <input className={inputClass} onChange={(event) => updateManualCity(event.target.value)} value={preferences.city} />
                 </label>
                 <p className={`mt-2 text-[9px] ${mutedText}`}>Using your manual city while geolocation is unavailable.</p>
                 <p className={`mt-3 text-[9px] leading-relaxed ${mutedText}`}>Nearby recommendations are limited to your selected city. Your precise location is unavailable until you allow geolocation.</p>
@@ -731,13 +942,18 @@ export default function SettingsPage({
             <div className="flex gap-2">
               <ActionButton onClick={cancelChanges}>Cancel</ActionButton>
               <ActionButton
-                disabled={isProfile && isSavingProfile}
+                disabled={
+                  (isProfile && isSavingProfile) ||
+                  (!isProfile && isSavingPreferences)
+                }
                 onClick={isProfile ? saveProfile : savePreferences}
                 primary
               >
                 {isProfile && isSavingProfile
                   ? "Saving..."
-                  : `Save ${isProfile ? "changes" : "preferences"}`}
+                  : !isProfile && isSavingPreferences
+                    ? "Saving..."
+                    : `Save ${isProfile ? "changes" : "preferences"}`}
               </ActionButton>
             </div>
           )}
@@ -748,23 +964,56 @@ export default function SettingsPage({
         <SettingsDialog
           isDark={isDark}
           labelledBy="account-action-title"
-          onClose={() => setDialog("")}
+          onClose={() => {
+            if (!isSavingAccountAction) setDialog("");
+          }}
           title={dialog === "delete" ? "Delete your account?" : "Sign out of ENJOINT?"}
         >
           <div className="mt-3 flex items-center gap-2 text-[#e65a9c]">
             {dialog === "delete" ? <UserRoundX size={22} /> : <Shield size={22} />}
-            <p className="text-[10px]">{profile.username} · {friendId || "ID unavailable"}</p>
+            <p className="text-[10px]">{user?.username || profile.username} · {friendId || "ID unavailable"}</p>
           </div>
           <p className={`mt-4 text-xs leading-relaxed ${mutedText}`}>
             {dialog === "delete"
-              ? "This action is permanent. Your profile, personal information, interests and friend connections would be removed. Account deletion is not available in this demo."
-              : "Signing out ends this session. Authentication is not connected in this demo, so you will remain signed in."}
+              ? "This permanently deletes your account and events you host, and removes your participation in other events."
+              : "This will sign you out of this browser session."}
           </p>
-          {dialog === "delete" && <p className="mt-3 text-[10px] text-[#d04760]">You won't be able to restore your account or its history.</p>}
+          {dialog === "delete" && (
+            <>
+              <p className="mt-3 text-[10px] text-[#d04760]">
+                This action cannot be undone. Enter your current password to confirm.
+              </p>
+              <TextField
+                autoComplete="current-password"
+                isDark={isDark}
+                label="Current password"
+                onChange={(value) => {
+                  setDeletePassword(value);
+                  setError("");
+                }}
+                type="password"
+                value={deletePassword}
+              />
+            </>
+          )}
+          {error && <p className="mt-3 text-xs text-red-500" role="alert">{error}</p>}
           <div className="mt-5 flex flex-wrap justify-end gap-2">
-            <ActionButton onClick={() => setDialog("")}>{dialog === "delete" ? "Keep my account" : "Cancel"}</ActionButton>
-            <ActionButton danger onClick={handleConfirmAccountAction}>
-              {dialog === "delete" ? "Delete account" : "Sign out"}
+            <ActionButton disabled={isSavingAccountAction} onClick={() => setDialog("")}>
+              {dialog === "delete" ? "Keep my account" : "Cancel"}
+            </ActionButton>
+            <ActionButton
+              danger
+              disabled={
+                isSavingAccountAction ||
+                (dialog === "delete" && !deletePassword)
+              }
+              onClick={handleConfirmAccountAction}
+            >
+              {isSavingAccountAction
+                ? "Please wait..."
+                : dialog === "delete"
+                  ? "Delete account"
+                  : "Sign out"}
             </ActionButton>
           </div>
         </SettingsDialog>

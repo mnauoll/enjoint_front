@@ -30,7 +30,7 @@ const initialFormState = {
   pushEnabled: true,
 };
 
-const Register = ({ onRegistered }) => {
+const Register = ({ onRegistered, onShowLogin }) => {
   const totalSteps = 8;
   const [currentStep, setCurrentStep] = useState(1);
   const [slideDirection, setSlideDirection] = useState("next");
@@ -183,6 +183,16 @@ const Register = ({ onRegistered }) => {
         )}
       </div>
 
+      <p className="relative z-10 mt-3 pb-3 text-xs text-gray-600 dark:text-white/65">
+        Already have an account?{" "}
+        <button
+          className="font-semibold text-[#d94c91] underline dark:text-[#ff9acb]"
+          onClick={onShowLogin}
+          type="button"
+        >
+          Sign in
+        </button>
+      </p>
     </div>
   );
 };
