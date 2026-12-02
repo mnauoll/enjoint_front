@@ -93,6 +93,7 @@ export default function AppHeader({
   filters = {},
   onFilterChange,
   onClearFilters,
+  user,
 }) {
   const [locationQuery, setLocationQuery] = useState('Poznań, Poland');
   const [citySuggestions, setCitySuggestions] = useState([]);
@@ -255,6 +256,15 @@ export default function AppHeader({
     ...Array.from({ length: daysInMonth }, (_, index) => index + 1),
   ];
   const monthName = new Intl.DateTimeFormat('en', { month: 'long' }).format(calendarMonth);
+  const avatarInitials =
+    (user?.username || '')
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0])
+      .join('')
+      .toUpperCase() || '?';
   const dateParts = {
     day: draftDate.getDate(),
     month: draftDate.getMonth(),
@@ -595,8 +605,16 @@ export default function AppHeader({
           </div>
         </div>
 
-        <div className="flex h-[38px] w-[38px] shrink-0 cursor-pointer items-center justify-center rounded-full border border-gray-200 bg-white font-sans text-xs font-bold text-[#262626] shadow-md dark:border-[#FF7FC0]/40 dark:bg-[#2A1E2A] dark:text-[#FF7FC0] max-[640px]:h-[30px] max-[640px]:w-[30px]">
-          AM
+        <div
+          aria-label={user?.username ? `${user.username} profile photo` : 'Profile photo'}
+          className="flex h-[38px] w-[38px] shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-full border border-gray-200 bg-white font-sans text-xs font-bold text-[#262626] shadow-md dark:border-[#FF7FC0]/40 dark:bg-[#2A1E2A] dark:text-[#FF7FC0] max-[640px]:h-[30px] max-[640px]:w-[30px]"
+          role="img"
+        >
+          {user?.photo ? (
+            <img alt="" className="h-full w-full object-cover" src={user.photo} />
+          ) : (
+            avatarInitials
+          )}
         </div>
       </div>
     </header>

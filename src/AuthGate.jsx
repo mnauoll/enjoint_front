@@ -9,6 +9,8 @@ function AuthGate() {
   const [initialToken] = useState(() =>
     window.sessionStorage.getItem(ACCESS_TOKEN_KEY),
   );
+  const [accessToken, setAccessToken] = useState(initialToken);
+  const [user, setUser] = useState(null);
   const [view, setView] = useState(initialToken ? "checking" : "register");
   const [restoreError, setRestoreError] = useState("");
   const [retryCount, setRetryCount] = useState(0);
@@ -19,8 +21,9 @@ function AuthGate() {
     let isActive = true;
 
     apiRequest("/auth/me", { token: initialToken })
-      .then(() => {
+      .then((currentUser) => {
         if (isActive) {
+          setUser(currentUser);
           setView("app");
         }
       })
@@ -29,6 +32,8 @@ function AuthGate() {
 
         if (error instanceof ApiError && error.status === 401) {
           window.sessionStorage.removeItem(ACCESS_TOKEN_KEY);
+          setAccessToken(null);
+          setUser(null);
           setView("register");
           return;
         }
@@ -42,8 +47,10 @@ function AuthGate() {
     };
   }, [initialToken, retryCount]);
 
-  const handleRegistered = (accessToken) => {
-    window.sessionStorage.setItem(ACCESS_TOKEN_KEY, accessToken);
+  const handleRegistered = (authResponse) => {
+    window.sessionStorage.setItem(ACCESS_TOKEN_KEY, authResponse.access_token);
+    setAccessToken(authResponse.access_token);
+    setUser(authResponse.user);
     setView("app");
   };
 
@@ -80,7 +87,13 @@ function AuthGate() {
     return <Register onRegistered={handleRegistered} />;
   }
 
-  return <App />;
+  return (
+    <App
+      accessToken={accessToken}
+      onUserUpdated={setUser}
+      user={user}
+    />
+  );
 }
 
 export default AuthGate;

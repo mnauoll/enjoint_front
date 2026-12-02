@@ -458,6 +458,7 @@ export default function MyEventsPage({
   onDeleteEvent,
   onLeaveEvent,
   onOpenChat,
+  user,
 }) {
   const [activeSection, setActiveSection] = useState("joined");
   const [selectedEvent, setSelectedEvent] = useState(null);
@@ -500,6 +501,7 @@ export default function MyEventsPage({
     <main className="min-h-screen bg-[#f7f8fa] font-rubik text-[#262626] transition-colors dark:bg-[#0b0f14] dark:text-white">
       <AppHeader
         activeTab="My Events"
+        user={user}
         fixed
         isDark={isDark}
         onTabChange={onTabChange}

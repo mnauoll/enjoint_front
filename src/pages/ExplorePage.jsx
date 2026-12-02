@@ -27,6 +27,7 @@ export default function ExplorePage({
   onOpenChat: propOnOpenChat,
   shouldOpenCreateEvent = false,
   onCreateEventRequestHandled,
+  user,
 }) {
   const [localIsDark, setLocalIsDark] = useState(true);
   const isDark = propIsDark !== undefined ? propIsDark : localIsDark;
@@ -323,6 +324,7 @@ export default function ExplorePage({
         <AppHeader
           fixed
           activeTab={activeTab}
+          user={user}
           onTabChange={changeTab}
           isDark={isDark}
           action="filters"

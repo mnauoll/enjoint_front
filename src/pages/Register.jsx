@@ -96,7 +96,7 @@ const Register = ({ onRegistered }) => {
         }),
       });
 
-      onRegistered(result.access_token);
+      onRegistered(result);
     } catch (error) {
       setRegistrationError(error.message);
     } finally {

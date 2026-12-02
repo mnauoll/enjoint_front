@@ -150,6 +150,7 @@ export default function FriendsPage({
   onTabChange,
   onOpenChat,
   events = [],
+  user,
 }) {
   const [activeSection, setActiveSection] = useState("friends");
   const [friendsSearch, setFriendsSearch] = useState("");
@@ -199,6 +200,7 @@ export default function FriendsPage({
     <main className="min-h-screen bg-[#f7f8fa] font-rubik text-[#262626] transition-colors dark:bg-[#1a212b] dark:text-white">
       <AppHeader
         activeTab="Friends"
+        user={user}
         fixed
         isDark={isDark}
         onTabChange={onTabChange}

@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import AppHeader from "../components/AppHeader";
 import { CURRENT_USER_ID } from "../data/demoFriends";
+import { apiRequest } from "../api";
 
 const PROFILE_STORAGE_KEY = "enjoint-profile";
 const PREFERENCES_STORAGE_KEY = "enjoint-preferences";
@@ -157,13 +158,24 @@ function Toggle({ checked, onChange, label }) {
   );
 }
 
-export default function SettingsPage({ isDark, setIsDark, onTabChange, onProfileSaved }) {
+export default function SettingsPage({
+  accessToken,
+  isDark,
+  onProfileSaved,
+  onTabChange,
+  onUserUpdated,
+  setIsDark,
+  user,
+}) {
   const [activeSection, setActiveSection] = useState("profile");
   const [savedProfile, setSavedProfile] = useState(() => readStorage(PROFILE_STORAGE_KEY, PROFILE_DEFAULTS));
   const [profile, setProfile] = useState(savedProfile);
   const [savedPreferences, setSavedPreferences] = useState(() => readStorage(PREFERENCES_STORAGE_KEY, PREFERENCES_DEFAULTS));
   const [preferences, setPreferences] = useState(savedPreferences);
-  const [profilePhoto, setProfilePhoto] = useState(() => readStorage(PROFILE_STORAGE_KEY, PROFILE_DEFAULTS).photo);
+  const [profilePhoto, setProfilePhoto] = useState(() =>
+    user ? user.photo || "" : readStorage(PROFILE_STORAGE_KEY, PROFILE_DEFAULTS).photo,
+  );
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const [dialog, setDialog] = useState("");
@@ -214,20 +226,43 @@ export default function SettingsPage({ isDark, setIsDark, onTabChange, onProfile
     }
   };
 
-  const saveProfile = () => {
-    if (profile.interests.length < 4) {
+  const saveProfile = async () => {
+    const interestsChanged =
+      profile.interests.length !== savedProfile.interests.length ||
+      profile.interests.some(
+        (interest, index) => interest !== savedProfile.interests[index],
+      );
+    if (interestsChanged && profile.interests.length < 4) {
       setError("Select at least four interests before saving.");
       return;
     }
+
+    setIsSavingProfile(true);
+    setStatus("");
+    setError("");
+
     try {
-      const profileToSave = { ...profile, photo: profilePhoto };
+      let savedPhoto = profilePhoto;
+      if (profilePhoto !== (user?.photo || "")) {
+        const updatedUser = await apiRequest("/users/me", {
+          method: "PATCH",
+          token: accessToken,
+          body: JSON.stringify({ photo: profilePhoto || null }),
+        });
+        savedPhoto = updatedUser.photo || "";
+        onUserUpdated?.(updatedUser);
+      }
+
+      const profileToSave = { ...profile, photo: savedPhoto };
       writeStorage(PROFILE_STORAGE_KEY, profileToSave);
       setSavedProfile(profileToSave);
+      setProfilePhoto(savedPhoto);
       onProfileSaved?.(profileToSave);
-      setStatus("Profile changes saved.");
-      setError("");
+      setStatus("Profile photo synced to your account; other profile settings are saved in this browser.");
     } catch (saveError) {
       setError(saveError.message);
+    } finally {
+      setIsSavingProfile(false);
     }
   };
 
@@ -358,6 +393,7 @@ export default function SettingsPage({ isDark, setIsDark, onTabChange, onProfile
     <main className="min-h-screen bg-[#f7f8fa] font-rubik text-[#262626] transition-colors dark:bg-[#0b0f14] dark:text-white">
       <AppHeader
         activeTab="Settings"
+        user={user}
         fixed
         isDark={isDark}
         onTabChange={onTabChange}
@@ -410,7 +446,9 @@ export default function SettingsPage({ isDark, setIsDark, onTabChange, onProfile
                   </div>
                   <div className="mr-auto">
                     <p className="text-xs font-semibold">Profile photo</p>
-                    <p className={`mt-1 text-[9px] ${mutedText}`}>Avatar.png · Uploaded</p>
+                    <p className={`mt-1 text-[9px] ${mutedText}`}>
+                      {profilePhoto ? "Photo uploaded" : "No photo uploaded"}
+                    </p>
                   </div>
                   <label className="flex h-9 cursor-pointer items-center rounded-full border border-current/15 px-4 text-[10px] font-semibold transition hover:border-[#ff7fc0]">
                     Change photo
@@ -692,8 +730,14 @@ export default function SettingsPage({ isDark, setIsDark, onTabChange, onProfile
           {isAccount ? null : (
             <div className="flex gap-2">
               <ActionButton onClick={cancelChanges}>Cancel</ActionButton>
-              <ActionButton onClick={isProfile ? saveProfile : savePreferences} primary>
-                Save {isProfile ? "changes" : "preferences"}
+              <ActionButton
+                disabled={isProfile && isSavingProfile}
+                onClick={isProfile ? saveProfile : savePreferences}
+                primary
+              >
+                {isProfile && isSavingProfile
+                  ? "Saving..."
+                  : `Save ${isProfile ? "changes" : "preferences"}`}
               </ActionButton>
             </div>
           )}

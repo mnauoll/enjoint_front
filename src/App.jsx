@@ -20,10 +20,12 @@ function getSavedProfileGender() {
   }
 }
 
-function App() {
+function App({ accessToken, onUserUpdated, user }) {
   const [activeTab, setActiveTab] = useState("Explore Map");
   const [events, setEvents] = useState(DEMO_EVENTS);
-  const [userGender, setUserGender] = useState(getSavedProfileGender);
+  const [userGender, setUserGender] = useState(
+    () => user?.gender || getSavedProfileGender(),
+  );
   const [joinedEventIds, setJoinedEventIds] = useState(() => new Set());
   const [shouldOpenCreateEvent, setShouldOpenCreateEvent] = useState(false);
   const [chatRequest, setChatRequest] = useState(null);
@@ -160,6 +162,7 @@ function App() {
           onTabChange={setActiveTab}
           events={inviteableEvents}
           onOpenChat={handleOpenFriendChat}
+          user={user}
         />
       ) : activeTab === "My Events" ? (
         <MyEventsPage
@@ -177,13 +180,17 @@ function App() {
           onDeleteEvent={handleDeleteEvent}
           onLeaveEvent={handleLeaveEvent}
           onOpenChat={handleOpenEventChat}
+          user={user}
         />
       ) : activeTab === "Settings" ? (
         <SettingsPage
+          accessToken={accessToken}
           isDark={isDark}
+          onUserUpdated={onUserUpdated}
           setIsDark={setIsDark}
           onTabChange={setActiveTab}
           onProfileSaved={(profile) => setUserGender(profile.gender)}
+          user={user}
         />
       ) : activeTab === "Chat" ? (
         <Chat
@@ -192,6 +199,7 @@ function App() {
           onTabChange={setActiveTab}
           chatRequest={chatRequest}
           onChatRequestHandled={() => setChatRequest(null)}
+          user={user}
         />
       ) : (
         <ExplorePage
@@ -206,6 +214,7 @@ function App() {
           isDark={isDark}
           onTabChange={setActiveTab}
           setIsDark={setIsDark}
+          user={user}
         />
       )}
     </>
