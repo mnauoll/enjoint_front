@@ -254,12 +254,24 @@ export default function ExplorePage({
     changeTab('My Events');
   };
 
-  const handleCreatedEvent = (newEvent) => {
+  const handleCreatedEvent = async (eventPayload) => {
     if (propOnCreatedEvent) {
-      propOnCreatedEvent(newEvent);
-    } else {
-      setLocalEvents((prev) => [...prev, newEvent]);
+      return propOnCreatedEvent(eventPayload);
     }
+
+    const localEvent = {
+      ...eventPayload,
+      id: Date.now(),
+      maxParticipants: Number(eventPayload.people),
+      people: `${eventPayload.people} persons`,
+      image: eventPayload.photo,
+      attendeesCount: 1,
+      participants: [],
+      host: user?.username || "Event host",
+      createdByUser: true,
+    };
+    setLocalEvents((previousEvents) => [...previousEvents, localEvent]);
+    return localEvent;
   };
 
   const handleJoinEvent = (event) => {

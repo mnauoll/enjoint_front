@@ -61,11 +61,32 @@ function App({ accessToken, onUserUpdated, user }) {
         }
 
         const mapEvents = result.map(adaptMapEvent);
-        if (isActive) setEvents(mapEvents);
+        if (isActive) {
+          setEvents((currentEvents) => {
+            const mapEventIds = new Set(mapEvents.map((event) => event.id));
+            const currentEventsById = new Map(
+              currentEvents.map((event) => [event.id, event]),
+            );
+            const locallyCreatedEvents = currentEvents.filter(
+              (event) => event.createdByUser && !mapEventIds.has(event.id),
+            );
+
+            return [
+              ...mapEvents.map((event) =>
+                currentEventsById.get(event.id)?.createdByUser
+                  ? { ...event, createdByUser: true }
+                  : event,
+              ),
+              ...locallyCreatedEvents,
+            ];
+          });
+        }
       })
       .catch((error) => {
         if (isActive) {
-          setEvents([]);
+          setEvents((currentEvents) =>
+            currentEvents.filter((event) => event.createdByUser),
+          );
           setEventsError(error.message);
         }
       })
@@ -78,11 +99,18 @@ function App({ accessToken, onUserUpdated, user }) {
     };
   }, [accessToken, eventsRetryCount]);
 
-  const handleCreatedEvent = (event) => {
+  const handleCreatedEvent = async (eventPayload) => {
+    const result = await apiRequest("/events/", {
+      method: "POST",
+      token: accessToken,
+      body: JSON.stringify(eventPayload),
+    });
+    const createdEvent = { ...adaptMapEvent(result), createdByUser: true };
     setEvents((currentEvents) => [
-      ...currentEvents,
-      { ...event, createdByUser: true },
+      ...currentEvents.filter((event) => event.id !== createdEvent.id),
+      createdEvent,
     ]);
+    return createdEvent;
   };
 
   const handleRetryEvents = () => {
