@@ -27,6 +27,9 @@ export default function ExplorePage({
   onOpenChat: propOnOpenChat,
   shouldOpenCreateEvent = false,
   onCreateEventRequestHandled,
+  eventsLoading = false,
+  eventsError = "",
+  onRetryEvents,
   user,
 }) {
   const [localIsDark, setLocalIsDark] = useState(true);
@@ -339,6 +342,51 @@ export default function ExplorePage({
           }}
         />
 
+        {eventsLoading ? (
+          <div
+            aria-live="polite"
+            className="pointer-events-auto fixed top-[96px] left-1/2 z-20 -translate-x-1/2 rounded-2xl border border-white/10 bg-[#11161D]/95 px-5 py-3 text-sm text-white shadow-xl"
+            role="status"
+          >
+            Loading events...
+          </div>
+        ) : eventsError ? (
+          <div
+            className="pointer-events-auto fixed top-[96px] left-1/2 z-20 flex -translate-x-1/2 items-center gap-4 rounded-2xl border border-red-300/30 bg-[#11161D]/95 px-5 py-3 text-sm text-white shadow-xl"
+            role="alert"
+          >
+            <span>Could not load events: {eventsError}</span>
+            <button
+              className="shrink-0 font-semibold text-[#FF7FC0] underline"
+              onClick={onRetryEvents}
+              type="button"
+            >
+              Try again
+            </button>
+          </div>
+        ) : filteredEvents.length === 0 ? (
+          <div
+            aria-live="polite"
+            className="pointer-events-auto fixed top-[96px] left-1/2 z-20 flex -translate-x-1/2 items-center gap-4 rounded-2xl border border-white/10 bg-[#11161D]/95 px-5 py-3 text-sm text-white shadow-xl"
+            role="status"
+          >
+            <span>
+              {events.length === 0
+                ? "No upcoming events are available yet."
+                : "No events match the selected filters."}
+            </span>
+            {events.length > 0 && (
+              <button
+                className="shrink-0 font-semibold text-[#FF7FC0] underline"
+                onClick={handleClearEventFilters}
+                type="button"
+              >
+                Clear filters
+              </button>
+            )}
+          </div>
+        ) : null}
+
         {/* НАЖАТИЕ НА ЭТОТ РОЗОВЫЙ ПЛЮСИК ОТКРЫВАЕТ ВЕСЬ МАСТЕР 1/5 */}
         <button 
           onClick={handleOpenAddModal}
@@ -403,7 +451,7 @@ export default function ExplorePage({
             <div className="flex items-center gap-2 px-4 py-2 rounded-full bg-white/90 dark:bg-[#11161D]/80 border border-gray-100 dark:border-white/10 backdrop-blur-md shadow-md transition-colors">
               <span className="w-2 h-2 rounded-full bg-[#ff7fc0] animate-pulse"></span>
               <span className="font-medium text-gray-900 dark:text-white">
-                {filteredEvents.length} {filteredEvents.length === 1 ? 'event' : 'events'} in this area
+                {filteredEvents.length} {filteredEvents.length === 1 ? 'event' : 'events'}
               </span>
               <span className="text-gray-400 dark:text-white/40">Select a dot or click map to add</span>
             </div>

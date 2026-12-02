@@ -5,10 +5,11 @@ import FriendsPage from "./pages/FriendsPage";
 import MyEventsPage from "./pages/MyEventsPage";
 import SettingsPage from "./pages/SettingsPage";
 import {
+  adaptMapEvent,
   getEventParticipantCount,
   isEventVisibleToGender,
 } from "./components/events/eventUtils";
-import { DEMO_EVENTS } from "./data/demoEvents";
+import { apiRequest } from "./api";
 
 function getSavedProfileGender() {
   try {
@@ -22,7 +23,10 @@ function getSavedProfileGender() {
 
 function App({ accessToken, onUserUpdated, user }) {
   const [activeTab, setActiveTab] = useState("Explore Map");
-  const [events, setEvents] = useState(DEMO_EVENTS);
+  const [events, setEvents] = useState([]);
+  const [eventsLoading, setEventsLoading] = useState(true);
+  const [eventsError, setEventsError] = useState("");
+  const [eventsRetryCount, setEventsRetryCount] = useState(0);
   const [userGender, setUserGender] = useState(
     () => user?.gender || getSavedProfileGender(),
   );
@@ -47,11 +51,44 @@ function App({ accessToken, onUserUpdated, user }) {
     }
   }, [isDark]);
 
+  useEffect(() => {
+    let isActive = true;
+
+    apiRequest("/events/map", { token: accessToken })
+      .then((result) => {
+        if (!Array.isArray(result)) {
+          throw new Error("The events API returned an invalid response.");
+        }
+
+        const mapEvents = result.map(adaptMapEvent);
+        if (isActive) setEvents(mapEvents);
+      })
+      .catch((error) => {
+        if (isActive) {
+          setEvents([]);
+          setEventsError(error.message);
+        }
+      })
+      .finally(() => {
+        if (isActive) setEventsLoading(false);
+      });
+
+    return () => {
+      isActive = false;
+    };
+  }, [accessToken, eventsRetryCount]);
+
   const handleCreatedEvent = (event) => {
     setEvents((currentEvents) => [
       ...currentEvents,
       { ...event, createdByUser: true },
     ]);
+  };
+
+  const handleRetryEvents = () => {
+    setEventsLoading(true);
+    setEventsError("");
+    setEventsRetryCount((count) => count + 1);
   };
 
   const handleJoinEvent = (event) => {
@@ -215,6 +252,9 @@ function App({ accessToken, onUserUpdated, user }) {
           onTabChange={setActiveTab}
           setIsDark={setIsDark}
           user={user}
+          eventsError={eventsError}
+          eventsLoading={eventsLoading}
+          onRetryEvents={handleRetryEvents}
         />
       )}
     </>
