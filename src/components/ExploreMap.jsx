@@ -112,6 +112,7 @@ function EventPreviewOverlay({
   isDark,
   participantCount,
   isJoined,
+  pendingJoinEventId,
   onClose,
   onSeeMore,
   onJoin,
@@ -156,6 +157,8 @@ function EventPreviewOverlay({
           isDark={isDark}
           participantCount={participantCount}
           isJoined={isJoined}
+          isOwner={event.createdByUser}
+          isJoining={pendingJoinEventId === event.id}
           onClose={onClose}
           onSeeMore={onSeeMore}
           onJoin={onJoin}
@@ -171,6 +174,7 @@ export default function ExploreMap({
   events = [],
   participantCounts = {},
   joinedEventIds = new Set(),
+  pendingJoinEventId,
   onMapClick,
   previewEvent,
   onEventSelect,
@@ -206,6 +210,7 @@ export default function ExploreMap({
               previewEvent ? participantCounts[previewEvent.id] : undefined
             }
             isJoined={previewEvent ? joinedEventIds.has(previewEvent.id) : false}
+            pendingJoinEventId={pendingJoinEventId}
             onClose={onCloseEventPreview}
             onSeeMore={onEventDetails}
             onJoin={onJoinEvent}

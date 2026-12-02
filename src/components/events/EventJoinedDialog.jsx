@@ -36,7 +36,7 @@ export default function EventJoinedDialog({ event, isDark, onClose, onOpenChat }
 
         <h3 className="mt-4 pr-8 text-sm font-bold">{event.title}</h3>
         <p className={`mt-3 text-sm leading-relaxed ${isDark ? "text-white/65" : "text-gray-600"}`}>
-          You’ve joined the event and have been added to this event’s group chat.
+          You’ve joined the event and your place is confirmed.
         </p>
 
         <div

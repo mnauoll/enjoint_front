@@ -6,6 +6,7 @@ import {
   Users,
   X,
 } from "lucide-react";
+import EventParticipantsList from "./EventParticipantsList";
 import {
   getEventCapacity,
   getEventLocation,
@@ -13,29 +14,12 @@ import {
   getEventSchedule,
 } from "./eventUtils";
 
-function ParticipantAvatar({ name, isDark }) {
-  const initials = name
-    .split(" ")
-    .map((part) => part[0])
-    .join("")
-    .slice(0, 2)
-    .toUpperCase();
-
-  return (
-    <span
-      className={`flex size-8 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${
-        isDark ? "bg-[#3a2938] text-[#ff9acb]" : "bg-[#ffe5f1] text-[#b83272]"
-      }`}
-      title={name}
-    >
-      {initials}
-    </span>
-  );
-}
-
 export default function EventDetailsPanel({
+  accessToken,
   event,
   isDark,
+  isJoining,
+  isOwner,
   participantCount,
   isJoined,
   onClose,
@@ -43,12 +27,11 @@ export default function EventDetailsPanel({
 }) {
   const [isSaved, setIsSaved] = useState(false);
   const capacity = getEventCapacity(event);
-  const participants = event.participants || [];
   const host = event.host || "Event host";
   const description =
     event.description ||
     "Join this event to meet new people and enjoy a good time together.";
-  const canJoin = !isJoined && participantCount < capacity;
+  const canJoin = !isOwner && !isJoined && participantCount < capacity;
 
   return (
     <aside
@@ -137,23 +120,13 @@ export default function EventDetailsPanel({
           </p>
         </section>
 
-        <section className="mt-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-bold">Participants ({participantCount})</h3>
-            <span className="text-[10px] font-semibold text-[#ff65ac]">
-              {participants.length > 0 ? "See all" : ""}
-            </span>
-          </div>
-          <div className="mt-2 flex items-center gap-1.5">
-            {(participants.length > 0 ? participants.slice(0, 5) : [host]).map((person) => (
-              <ParticipantAvatar key={person} name={person} isDark={isDark} />
-            ))}
-            {participantCount > 5 && (
-              <span className={`text-[10px] ${isDark ? "text-white/55" : "text-gray-500"}`}>
-                +{participantCount - 5}
-              </span>
-            )}
-          </div>
+        <EventParticipantsList
+          accessToken={accessToken}
+          eventId={event.id}
+          isDark={isDark}
+          participantCount={participantCount}
+        />
+        <section>
           <p className={`mt-2 text-[10px] ${isDark ? "text-white/55" : "text-gray-500"}`}>
             {event.womenOnly ? "Women only" : "All genders"} · Ages 18+
           </p>
@@ -179,21 +152,37 @@ export default function EventDetailsPanel({
       >
         <div>
           <p className="text-sm font-bold">
-            {isJoined ? "You're in!" : getEventPrice(event) === "Free" ? "Free to join" : getEventPrice(event)}
+            {isOwner
+              ? "You're hosting"
+              : isJoined
+                ? "You're in!"
+                : getEventPrice(event) === "Free"
+                  ? "Free to join"
+                  : getEventPrice(event)}
           </p>
           <p className={`mt-1 text-[10px] ${isDark ? "text-white/55" : "text-gray-500"}`}>
-            {isJoined
+            {isOwner
+              ? "Your place is included"
+              : isJoined
               ? "You joined this event"
               : `${Math.max(0, capacity - participantCount)} spots left`}
           </p>
         </div>
         <button
           className="min-h-10 rounded-full bg-gradient-to-r from-[#ff7fc0] to-[#ff813e] px-5 text-xs font-bold text-[#171717] transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50"
-          disabled={!canJoin}
+          disabled={!canJoin || isJoining}
           onClick={() => onJoin(event)}
           type="button"
         >
-          {isJoined ? "Joined" : participantCount >= capacity ? "Full" : "Join event"}
+          {isOwner
+            ? "Your event"
+            : isJoining
+              ? "Joining..."
+              : isJoined
+                ? "Joined"
+                : participantCount >= capacity
+                  ? "Full"
+                  : "Join event"}
         </button>
       </div>
     </aside>
