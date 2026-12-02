@@ -8,6 +8,7 @@ import Step6Instagram from "../components/registration/steps/Step6Instagram";
 import Step7Location from "../components/registration/steps/Step7Location";
 import Step8Notifications from "../components/registration/steps/Step8Notifications";
 import { RegistrationHeader } from "../components/registration/RegistrationControls";
+import { apiRequest } from "../api";
 
 const initialFormState = {
   email: "",
@@ -29,11 +30,13 @@ const initialFormState = {
   pushEnabled: true,
 };
 
-const Register = () => {
+const Register = ({ onRegistered }) => {
   const totalSteps = 8;
   const [currentStep, setCurrentStep] = useState(1);
   const [slideDirection, setSlideDirection] = useState("next");
   const [registrationData, setRegistrationData] = useState(initialFormState);
+  const [isRegistering, setIsRegistering] = useState(false);
+  const [registrationError, setRegistrationError] = useState("");
 
   const [isDark, setIsDark] = useState(() => {
     return localStorage.getItem("theme") === "dark";
@@ -64,11 +67,41 @@ const Register = () => {
     setRegistrationData(initialFormState);
   };
 
-  const handleFinalSubmit = (notificationsData) => {
+  const handleFinalSubmit = async (notificationsData) => {
     const finalData = { ...registrationData, ...notificationsData };
     setRegistrationData(finalData);
-    console.log("РЕГИСТРАЦИЯ УСПЕШНО ЗАВЕРШЕНА!", finalData);
-    alert("Поздравляем! Регистрация прошла успешно.");
+    setRegistrationError("");
+    setIsRegistering(true);
+
+    try {
+      const result = await apiRequest("/auth/register", {
+        method: "POST",
+        body: JSON.stringify({
+          email: finalData.email,
+          password: finalData.password,
+          username: finalData.username,
+          age: Number(finalData.age),
+          gender: finalData.gender,
+          bio: finalData.bio,
+          photo: finalData.photo,
+          interests: finalData.interests,
+          instagramHandle: finalData.instagramHandle,
+          instagramConnected: finalData.instagramConnected,
+          locationEnabled: finalData.locationEnabled,
+          isManualLocation: finalData.isManualLocation,
+          city: finalData.city,
+          coords: finalData.coords,
+          pushEnabled: finalData.pushEnabled,
+          emailVerificationToken: finalData.emailVerificationToken,
+        }),
+      });
+
+      onRegistered(result.access_token);
+    } catch (error) {
+      setRegistrationError(error.message);
+    } finally {
+      setIsRegistering(false);
+    }
   };
 
   return (
@@ -144,6 +177,8 @@ const Register = () => {
           <Step8Notifications
             onFinish={handleFinalSubmit}
             initialData={registrationData}
+            isSubmitting={isRegistering}
+            submitError={registrationError}
           />
         )}
       </div>

@@ -1,7 +1,12 @@
 import { useState } from "react";
 import { PrimaryButton, StepHeading } from "../RegistrationUI";
 
-const Step8Notifications = ({ onFinish, initialData }) => {
+const Step8Notifications = ({
+  onFinish,
+  initialData,
+  isSubmitting = false,
+  submitError = "",
+}) => {
   const [pushEnabled, setPushEnabled] = useState(
     initialData?.pushEnabled !== undefined ? initialData.pushEnabled : true,
   );
@@ -141,10 +146,21 @@ const Step8Notifications = ({ onFinish, initialData }) => {
             </>
           )}
         </div>
+        {submitError && (
+          <p role="alert" className="mt-3 text-center text-[13px] text-danger">
+            {submitError}
+          </p>
+        )}
 
         {/* Зафиксированные действия снизу */}
         <div className="absolute inset-x-0 bottom-10 flex h-[86px] flex-col items-center justify-start">
-          <PrimaryButton type="button" onClick={handleFinish}>Finish</PrimaryButton>
+          <PrimaryButton
+            type="button"
+            onClick={handleFinish}
+            disabled={isSubmitting}
+          >
+            {isSubmitting ? "CREATING ACCOUNT..." : "Finish"}
+          </PrimaryButton>
         </div>
       </div>
     </>

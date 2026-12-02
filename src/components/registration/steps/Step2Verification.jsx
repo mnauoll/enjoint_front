@@ -1,9 +1,12 @@
 import { useState, useEffect, useRef } from "react";
 import { PrimaryButton, StepHeading } from "../RegistrationUI";
+import { apiRequest } from "../../../api";
 
 const Step2Verification = ({ email, onSuccess }) => {
   const [code, setCode] = useState(["", "", "", "", "", ""]);
   const [codeStatus, setCodeStatus] = useState("idle"); // 'idle' | 'success' | 'error'
+  const [requestError, setRequestError] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [timer, setTimer] = useState(30);
   const inputRefs = useRef([]);
 
@@ -26,6 +29,7 @@ const Step2Verification = ({ email, onSuccess }) => {
     newCode[index] = value.slice(-1);
     setCode(newCode);
     setCodeStatus("idle");
+    setRequestError("");
 
     if (value && index < 5) {
       inputRefs.current[index + 1]?.focus();
@@ -38,26 +42,53 @@ const Step2Verification = ({ email, onSuccess }) => {
     }
   };
 
-  const handleVerify = (e) => {
+  const handleVerify = async (e) => {
     e.preventDefault();
     const enteredCode = code.join("");
+    setRequestError("");
+    setCodeStatus("idle");
 
-    if (enteredCode === "676767") {
+    if (enteredCode.length !== 6) {
+      setCodeStatus("error");
+      setRequestError("Enter the complete 6-digit code.");
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      const result = await apiRequest("/auth/email-verifications/verify", {
+        method: "POST",
+        body: JSON.stringify({ email, code: enteredCode }),
+      });
       setCodeStatus("success");
       setTimeout(() => {
-        onSuccess();
+        onSuccess({ emailVerificationToken: result.verificationToken });
       }, 300);
-    } else {
+    } catch (error) {
       setCodeStatus("error");
+      setRequestError(error.message);
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
-  const handleResendCode = () => {
-    if (timer === 0) {
+  const handleResendCode = async () => {
+    if (timer !== 0 || isSubmitting) return;
+
+    setRequestError("");
+    setIsSubmitting(true);
+    try {
+      await apiRequest("/auth/email-verifications", {
+        method: "POST",
+        body: JSON.stringify({ email }),
+      });
       setTimer(30);
       setCode(["", "", "", "", "", ""]);
       setCodeStatus("idle");
-      alert("Новый код отправлен на ваш e-mail!");
+    } catch (error) {
+      setRequestError(error.message);
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -135,10 +166,15 @@ const Step2Verification = ({ email, onSuccess }) => {
                     strokeLinecap="round"
                   />
                 </svg>
-                <span>Incorrect code. Try again.</span>
+                <span>Could not verify the code. Please try again.</span>
               </>
             )}
           </div>
+          {requestError && (
+            <p role="alert" className="mb-1 text-center text-[13px] text-danger">
+              {requestError}
+            </p>
+          )}
 
           {/* Таймер */}
           <p className="text-center text-[13px] font-normal text-muted dark:text-white/70">
@@ -148,14 +184,21 @@ const Step2Verification = ({ email, onSuccess }) => {
 
         {/* Кнопка снизу */}
         <div className="absolute inset-x-0 bottom-10 flex h-[86px] flex-col items-center justify-start">
-          <PrimaryButton type="submit">{codeStatus === "error" ? "Retry verification" : "Next"}</PrimaryButton>
+          <PrimaryButton type="submit" disabled={isSubmitting}>
+            {isSubmitting
+              ? "VERIFYING..."
+              : codeStatus === "error"
+                ? "Retry verification"
+                : "Next"}
+          </PrimaryButton>
 
           <p className="mt-2 text-center text-[15px] font-normal text-ink dark:text-white">
             Didn't receive any code?
             <button
               type="button"
               onClick={handleResendCode}
-              className={`ml-1 border-0 bg-transparent font-[inherit] text-[inherit] text-ink underline dark:text-white ${timer > 0 ? "cursor-default opacity-50" : "cursor-pointer"}`}
+              disabled={timer > 0 || isSubmitting}
+              className={`ml-1 border-0 bg-transparent font-[inherit] text-[inherit] text-ink underline dark:text-white ${timer > 0 || isSubmitting ? "cursor-default opacity-50" : "cursor-pointer"}`}
             >
               Resend Again
             </button>
