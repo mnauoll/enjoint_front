@@ -340,6 +340,7 @@ function App({ accessToken, onUserUpdated, user }) {
     <>
       {activeTab === "Friends" ? (
         <FriendsPage
+          accessToken={accessToken}
           isDark={isDark}
           setIsDark={setIsDark}
           onTabChange={setActiveTab}

@@ -11,7 +11,6 @@ import {
   X,
 } from "lucide-react";
 import AppHeader from "../components/AppHeader";
-import { CURRENT_USER_ID } from "../data/demoFriends";
 import { apiRequest } from "../api";
 
 const PROFILE_STORAGE_KEY = "enjoint-profile";
@@ -194,6 +193,7 @@ export default function SettingsPage({
   const [instagramDraft, setInstagramDraft] = useState(profile.instagram);
   const [editingInstagram, setEditingInstagram] = useState(false);
 
+  const friendId = user?.friendId || "";
   const isProfile = activeSection === "profile";
   const isAccount = activeSection === "account";
   const mutedText = isDark ? "text-[#aeb5c0]" : "text-gray-500";
@@ -316,7 +316,7 @@ export default function SettingsPage({
 
   const handleCopyId = async () => {
     try {
-      await navigator.clipboard.writeText(CURRENT_USER_ID);
+      await navigator.clipboard.writeText(friendId);
       setStatus("Your account ID was copied.");
       setError("");
     } catch (copyError) {
@@ -635,9 +635,9 @@ export default function SettingsPage({
             <SettingsPanel isDark={isDark} title="Account identification">
               <p className="mt-4 text-xs font-semibold">Alex Morgan · {profile.username}</p>
               <p className={`mt-3 text-[9px] ${mutedText}`}>Your ID</p>
-              <p className="mt-2 select-all font-mono text-lg font-bold tracking-wide">{CURRENT_USER_ID}</p>
+              <p className="mt-2 select-all font-mono text-lg font-bold tracking-wide">{friendId || "Not available"}</p>
               <p className={`mt-2 text-[9px] leading-relaxed ${mutedText}`}>This ID is permanent and cannot be changed. Share it with friends so they can find your account.</p>
-              <ActionButton className="mt-3" onClick={handleCopyId}><Copy size={12} /> Copy ID</ActionButton>
+              <ActionButton className="mt-3" disabled={!friendId} onClick={handleCopyId}><Copy size={12} /> Copy ID</ActionButton>
             </SettingsPanel>
           </div>
         )}
@@ -753,7 +753,7 @@ export default function SettingsPage({
         >
           <div className="mt-3 flex items-center gap-2 text-[#e65a9c]">
             {dialog === "delete" ? <UserRoundX size={22} /> : <Shield size={22} />}
-            <p className="text-[10px]">{profile.username} · {CURRENT_USER_ID}</p>
+            <p className="text-[10px]">{profile.username} · {friendId || "ID unavailable"}</p>
           </div>
           <p className={`mt-4 text-xs leading-relaxed ${mutedText}`}>
             {dialog === "delete"
