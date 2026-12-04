@@ -490,7 +490,7 @@ export default function ExplorePage({
             <div className="flex items-center gap-2 px-4 py-2 rounded-full bg-white/90 dark:bg-[#11161D]/80 border border-gray-100 dark:border-white/10 backdrop-blur-md shadow-md transition-colors">
               <span className="w-2 h-2 rounded-full bg-[#ff7fc0] animate-pulse"></span>
               <span className="font-medium text-gray-900 dark:text-white">
-                {filteredEvents.length} {filteredEvents.length === 1 ? 'event' : 'events'}
+                {filteredEvents.length} {filteredEvents.length === 1 ? 'event' : 'events'} in this area
               </span>
               <span className="text-gray-400 dark:text-white/40">Select a dot or click map to add</span>
             </div>

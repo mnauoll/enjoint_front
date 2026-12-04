@@ -2,7 +2,7 @@ import { useState } from "react";
 import { PrimaryButton, StepHeading } from "../RegistrationUI";
 import { apiRequest } from "../../../api";
 
-const Step1Account = ({ onNext, initialData }) => {
+const Step1Account = ({ onNext, onShowLogin, initialData }) => {
   const [formData, setFormData] = useState(
     initialData || { email: "", password: "", confirmPassword: "" },
   );
@@ -219,7 +219,14 @@ const Step1Account = ({ onNext, initialData }) => {
             {isRequestingCode ? "SENDING CODE..." : "CREATE"}
           </PrimaryButton>
           <p className="mt-2 text-center text-[15px] font-normal text-ink dark:text-white">
-            Sign in is not connected in this registration demo yet.
+            Do you have an account?
+            <button
+              type="button"
+              onClick={onShowLogin}
+              className="ml-1 cursor-pointer border-0 bg-transparent font-[inherit] text-inherit underline dark:text-white"
+            >
+              Sign In
+            </button>
           </p>
         </div>
       </form>

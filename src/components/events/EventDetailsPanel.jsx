@@ -122,15 +122,12 @@ export default function EventDetailsPanel({
 
         <EventParticipantsList
           accessToken={accessToken}
+          audience={event.womenOnly ? "Women only" : "All genders"}
           eventId={event.id}
+          host={host}
           isDark={isDark}
           participantCount={participantCount}
         />
-        <section>
-          <p className={`mt-2 text-[10px] ${isDark ? "text-white/55" : "text-gray-500"}`}>
-            {event.womenOnly ? "Women only" : "All genders"} · Ages 18+
-          </p>
-        </section>
 
         {event.comments && (
           <section className="mt-4 border-t border-current/10 pt-3">

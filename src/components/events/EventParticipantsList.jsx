@@ -1,41 +1,40 @@
 import { useEffect, useState } from "react";
 import { apiRequest } from "../../api";
 
-function getParticipantName(participant) {
-  return participant.username?.trim() || "Enjoint member";
-}
-
-function ParticipantAvatar({ participant, isDark }) {
-  const name = getParticipantName(participant);
+function ParticipantAvatar({ name, photo, isDark }) {
   const initials = name
-    .split(/\s+/)
+    .split(" ")
     .map((part) => part[0])
     .join("")
     .slice(0, 2)
     .toUpperCase();
 
-  return participant.photo ? (
-    <img
-      alt=""
-      className="size-9 shrink-0 rounded-full object-cover"
-      src={participant.photo}
-    />
-  ) : (
-    <span
-      aria-hidden="true"
-      className={`flex size-9 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${
-        isDark ? "bg-[#3a2938] text-[#ff9acb]" : "bg-[#ffe5f1] text-[#b83272]"
-      }`}
-    >
-      {initials}
-    </span>
+  return (
+    photo ? (
+      <img
+        alt=""
+        className="size-9 shrink-0 rounded-full object-cover"
+        src={photo}
+      />
+    ) : (
+      <span
+        aria-hidden="true"
+        className={`flex size-9 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${
+          isDark ? "bg-[#3a2938] text-[#ff9acb]" : "bg-[#ffe5f1] text-[#b83272]"
+        }`}
+      >
+        {initials}
+      </span>
+    )
   );
 }
 
 export default function EventParticipantsList({
   accessToken,
   eventId,
+  host,
   isDark,
+  audience,
   participantCount,
 }) {
   const [participants, setParticipants] = useState([]);
@@ -74,6 +73,16 @@ export default function EventParticipantsList({
     setRetryCount((count) => count + 1);
   };
   const displayedCount = participantCount ?? participants.length;
+  const displayedParticipants =
+    participants.length > 0
+      ? participants.map((participant, index) => ({
+          id: participant.friendId || `${participant.username || "member"}-${index}`,
+          name: participant.username?.trim() || "Enjoint member",
+          photo: participant.photo,
+        }))
+      : displayedCount > 0
+        ? [{ id: "host", name: host || "Event host", photo: null }]
+        : [];
 
   return (
     <section className="mt-4">
@@ -93,23 +102,30 @@ export default function EventParticipantsList({
             Retry
           </button>
         </div>
-      ) : participants.length === 0 ? (
-        <p className="mt-2 text-xs text-current/60">No participants yet.</p>
-      ) : (
+      ) : displayedParticipants.length > 0 ? (
         <ul className="mt-2 grid gap-2">
-          {participants.map((participant, index) => (
+          {displayedParticipants.map((participant) => (
             <li
               className="flex min-w-0 items-center gap-2"
-              key={participant.friendId || `${participant.username || "member"}-${index}`}
+              key={participant.id}
             >
-              <ParticipantAvatar isDark={isDark} participant={participant} />
+              <ParticipantAvatar
+                isDark={isDark}
+                name={participant.name}
+                photo={participant.photo}
+              />
               <span className="truncate text-xs font-medium">
-                {getParticipantName(participant)}
+                {participant.name}
               </span>
             </li>
           ))}
         </ul>
+      ) : (
+        <p className="mt-2 text-xs text-current/60">No participants yet.</p>
       )}
+      <p className={`mt-2 text-[10px] ${isDark ? "text-white/55" : "text-gray-500"}`}>
+        {audience} · Ages 18+
+      </p>
     </section>
   );
 }

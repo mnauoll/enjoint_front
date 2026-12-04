@@ -1017,9 +1017,6 @@ export default function CreateEventModal({
                       type="file"
                     />
                   </label>
-                  <p className="mt-1 text-[9px] text-[#858991] dark:text-white/45">
-                    JPEG, PNG, WebP, or GIF · 1 MiB maximum
-                  </p>
                 </div>
               </>
             )}
