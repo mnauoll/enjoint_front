@@ -1,15 +1,36 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Check, Copy, Search, UserPlus, Users, X } from "lucide-react";
 import AppHeader from "../components/AppHeader";
-import { CURRENT_USER_ID, DEMO_FRIENDS } from "../data/demoFriends";
+import { apiRequest } from "../api";
+import { DEMO_FRIENDS } from "../data/demoFriends";
 
 function FriendAvatar({ friend }) {
+  const name = friend.name || "Enjoint member";
+  const initials = name
+    .split(/\s+/)
+    .map((part) => part[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+
+  if (friend.photo) {
+    return (
+      <img
+        alt=""
+        className="size-10 shrink-0 rounded-full object-cover ring-2 ring-white dark:ring-[#11161d]"
+        src={friend.photo}
+      />
+    );
+  }
+
   return (
     <span
       aria-hidden="true"
-      className={`grid size-10 shrink-0 place-items-center rounded-full bg-gradient-to-br ${friend.avatarClass} text-xs font-bold text-white ring-2 ring-white dark:ring-[#11161d]`}
+      className={`grid size-10 shrink-0 place-items-center rounded-full text-xs font-bold text-white ring-2 ring-white dark:ring-[#11161d] ${
+        friend.avatarClass || "bg-gradient-to-br from-[#f6a17a] to-[#784c60]"
+      }`}
     >
-      {friend.initials}
+      {friend.initials || initials}
     </span>
   );
 }
@@ -43,32 +64,34 @@ function SearchBox({ value, onChange, placeholder, id }) {
   );
 }
 
-function FriendRow({ friend, onChat, onInvite }) {
+function FriendRow({ friend, onChat, onInvite, showActions = true }) {
   return (
     <li className="flex min-w-0 items-center gap-3 border-b border-gray-200 py-3 last:border-b-0 dark:border-[#252d37] max-[560px]:flex-wrap">
       <FriendAvatar friend={friend} />
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-semibold">{friend.name}</p>
         <p className="mt-1 truncate text-[10px] text-gray-500 dark:text-[#9ba3b0]">
-          ID {friend.id}
+          ID {friend.friendId || friend.id}
         </p>
       </div>
-      <div className="ml-auto flex shrink-0 items-center gap-2">
-        <button
-          className="h-9 min-w-[78px] rounded-full bg-gradient-to-r from-[#ff7fc0] to-[#ff813e] px-4 text-xs font-semibold text-[#171219] transition hover:brightness-105"
-          onClick={() => onChat(friend)}
-          type="button"
-        >
-          Chat
-        </button>
-        <button
-          className="h-9 rounded-full border border-gray-200 px-4 text-xs font-medium transition hover:border-[#ff7fc0] hover:text-[#ad316b] dark:border-[#303843] dark:hover:text-[#ff9acb]"
-          onClick={() => onInvite(friend)}
-          type="button"
-        >
-          Invite to event
-        </button>
-      </div>
+      {showActions && (
+        <div className="ml-auto flex shrink-0 items-center gap-2">
+          <button
+            className="h-9 min-w-[78px] rounded-full bg-gradient-to-r from-[#ff7fc0] to-[#ff813e] px-4 text-xs font-semibold text-[#171219] transition hover:brightness-105"
+            onClick={() => onChat(friend)}
+            type="button"
+          >
+            Chat
+          </button>
+          <button
+            className="h-9 rounded-full border border-gray-200 px-4 text-xs font-medium transition hover:border-[#ff7fc0] hover:text-[#ad316b] dark:border-[#303843] dark:hover:text-[#ff9acb]"
+            onClick={() => onInvite(friend)}
+            type="button"
+          >
+            Invite to event
+          </button>
+        </div>
+      )}
     </li>
   );
 }
@@ -150,10 +173,16 @@ export default function FriendsPage({
   onTabChange,
   onOpenChat,
   events = [],
+  user,
+  accessToken,
 }) {
   const [activeSection, setActiveSection] = useState("friends");
   const [friendsSearch, setFriendsSearch] = useState("");
   const [peopleSearch, setPeopleSearch] = useState("");
+  const [foundPeople, setFoundPeople] = useState([]);
+  const [isSearching, setIsSearching] = useState(false);
+  const [searchError, setSearchError] = useState("");
+  const [searchRetryCount, setSearchRetryCount] = useState(0);
   const [inviteFriend, setInviteFriend] = useState(null);
   const [notice, setNotice] = useState("");
   const [copyError, setCopyError] = useState("");
@@ -165,17 +194,60 @@ export default function FriendsPage({
     );
   }, [friendsSearch]);
 
-  const foundPeople = useMemo(() => {
-    const query = peopleSearch.trim().toLowerCase();
-    if (!query) return [];
-    return DEMO_FRIENDS.filter((friend) =>
-      `${friend.name} ${friend.id}`.toLowerCase().includes(query),
-    );
-  }, [peopleSearch]);
+  const friendId = user?.friendId || "";
+  const searchQuery = peopleSearch.trim();
+
+  useEffect(() => {
+    if (searchQuery.length < 2) return undefined;
+
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(async () => {
+      setIsSearching(true);
+      setSearchError("");
+
+      try {
+        const result = await apiRequest(
+          `/users/search?query=${encodeURIComponent(searchQuery)}`,
+          { token: accessToken, signal: controller.signal },
+        );
+        if (!Array.isArray(result)) {
+          throw new Error("The user search API returned an invalid response.");
+        }
+
+        setFoundPeople(
+          result.map((person) => ({
+            id: person.friendId,
+            friendId: person.friendId,
+            name: person.username || "Enjoint member",
+            photo: person.photo,
+          })),
+        );
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setFoundPeople([]);
+          setSearchError(error.message || "Could not search for people.");
+        }
+      } finally {
+        if (!controller.signal.aborted) setIsSearching(false);
+      }
+    }, 300);
+
+    return () => {
+      window.clearTimeout(timeoutId);
+      controller.abort();
+    };
+  }, [accessToken, searchQuery, searchRetryCount]);
+
+  const handlePeopleSearchChange = (value) => {
+    setPeopleSearch(value);
+    setFoundPeople([]);
+    setIsSearching(value.trim().length >= 2);
+    setSearchError("");
+  };
 
   const handleCopyId = async () => {
     try {
-      await navigator.clipboard.writeText(CURRENT_USER_ID);
+      await navigator.clipboard.writeText(friendId);
       setCopyError("");
       setNotice("Your friend ID was copied.");
     } catch (error) {
@@ -199,6 +271,7 @@ export default function FriendsPage({
     <main className="min-h-screen bg-[#f7f8fa] font-rubik text-[#262626] transition-colors dark:bg-[#1a212b] dark:text-white">
       <AppHeader
         activeTab="Friends"
+        user={user}
         fixed
         isDark={isDark}
         onTabChange={onTabChange}
@@ -226,7 +299,7 @@ export default function FriendsPage({
             type="button"
           >
             <Check size={13} />
-            Friends and requests
+            Friends and requests · demo
           </button>
           <button
             aria-selected={activeSection === "search"}
@@ -252,8 +325,11 @@ export default function FriendsPage({
             <>
               <div className="mb-4 flex items-center gap-2">
                 <Users className="size-4 text-[#ff65ac]" />
-                <h2 className="text-sm font-semibold">Your friends · {DEMO_FRIENDS.length}</h2>
+                <h2 className="text-sm font-semibold">Sample friends · {DEMO_FRIENDS.length}</h2>
               </div>
+              <p className="mb-3 text-[10px] text-gray-500 dark:text-[#9ba3b0]">
+                This list is sample data. Friend requests, chat, and invitations are not connected yet.
+              </p>
               <label className="mb-1.5 block text-[10px] text-gray-500 dark:text-[#9ba3b0]" htmlFor="friend-list-search">
                 Search your friends
               </label>
@@ -283,11 +359,11 @@ export default function FriendsPage({
             <>
               <h2 className="text-sm font-semibold">Find people</h2>
               <p className="mb-4 mt-1 text-[10px] text-gray-500 dark:text-[#9ba3b0]">
-                Search using a name or permanent friend ID.
+                Search by username or exact permanent friend ID.
               </p>
               <SearchBox
                 id="people-search"
-                onChange={setPeopleSearch}
+                onChange={handlePeopleSearchChange}
                 placeholder="Enter a name or friend ID"
                 value={peopleSearch}
               />
@@ -296,15 +372,43 @@ export default function FriendsPage({
                   <FriendRow
                     friend={friend}
                     key={friend.id}
-                    onChat={handleChat}
-                    onInvite={setInviteFriend}
+                    showActions={false}
                   />
                 ))}
-                {peopleSearch.trim() && foundPeople.length === 0 && (
+                {searchQuery.length < 2 && (
                   <li className="py-6 text-center text-xs text-gray-500 dark:text-[#9ba3b0]">
-                    No matching people found in the demo data.
+                    Enter at least 2 characters to search.
                   </li>
                 )}
+                {isSearching && (
+                  <li aria-live="polite" className="py-6 text-center text-xs text-gray-500 dark:text-[#9ba3b0]" role="status">
+                    Searching people...
+                  </li>
+                )}
+                {searchError && (
+                  <li className="flex flex-wrap items-center justify-center gap-2 py-6 text-center text-xs text-red-500" role="alert">
+                    <span>{searchError}</span>
+                    <button
+                      className="font-semibold underline"
+                      onClick={() => {
+                        setIsSearching(true);
+                        setSearchError("");
+                        setSearchRetryCount((count) => count + 1);
+                      }}
+                      type="button"
+                    >
+                      Try again
+                    </button>
+                  </li>
+                )}
+                {searchQuery.length >= 2 &&
+                  !isSearching &&
+                  !searchError &&
+                  foundPeople.length === 0 && (
+                  <li className="py-6 text-center text-xs text-gray-500 dark:text-[#9ba3b0]">
+                    No matching people found.
+                  </li>
+                  )}
               </ul>
             </>
           )}
@@ -313,13 +417,14 @@ export default function FriendsPage({
         <section className="rounded-2xl border border-gray-200 bg-white p-5 transition-colors dark:border-[#29313b] dark:bg-[#11161d] max-[560px]:p-3.5">
           <h2 className="text-sm font-semibold">Your permanent friend ID</h2>
           <p className="mt-3 select-all font-mono text-lg font-bold tracking-wide">
-            {CURRENT_USER_ID}
+            {friendId || "Not available"}
           </p>
           <p className="mt-2 text-[10px] text-gray-500 dark:text-[#9ba3b0]">
             Share this ID so friends can find you. You cannot change it.
           </p>
           <button
             className="mt-4 flex h-9 min-w-[120px] items-center justify-center gap-2 rounded-full border border-gray-200 text-xs font-semibold transition hover:border-[#ff7fc0] dark:border-[#303843]"
+            disabled={!friendId}
             onClick={handleCopyId}
             type="button"
           >

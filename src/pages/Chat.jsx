@@ -111,6 +111,7 @@ export default function Chat({
   onTabChange,
   chatRequest,
   onChatRequestHandled,
+  user,
 }) {
   const [conversations, setConversations] = useState(() => loadConversations(chatRequest));
   const [kind, setKind] = useState(chatRequest?.kind || 'group');
@@ -206,6 +207,7 @@ export default function Chat({
     <main className="flex h-[100dvh] w-full flex-col overflow-hidden bg-[#F7F8FA] font-rubik text-[#262626] transition-colors dark:bg-[#1A212B] dark:text-white">
       <AppHeader
         activeTab="Chat"
+        user={user}
         onTabChange={onTabChange}
         isDark={isDark}
         onToggleTheme={() => {

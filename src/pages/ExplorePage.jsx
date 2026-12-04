@@ -27,6 +27,11 @@ export default function ExplorePage({
   onOpenChat: propOnOpenChat,
   shouldOpenCreateEvent = false,
   onCreateEventRequestHandled,
+  eventsLoading = false,
+  eventsError = "",
+  onRetryEvents,
+  accessToken,
+  user,
 }) {
   const [localIsDark, setLocalIsDark] = useState(true);
   const isDark = propIsDark !== undefined ? propIsDark : localIsDark;
@@ -59,6 +64,8 @@ export default function ExplorePage({
   const [participantCounts, setParticipantCounts] = useState({});
   const [localJoinedEventIds, setLocalJoinedEventIds] = useState(() => new Set());
   const joinedEventIds = propJoinedEventIds ?? localJoinedEventIds;
+  const [pendingJoinEventId, setPendingJoinEventId] = useState(null);
+  const [eventActionError, setEventActionError] = useState("");
   const [joinedEvent, setJoinedEvent] = useState(null);
   const filteredEvents = events.filter((event) => {
     if (filters.category && (event.category || event.type) !== filters.category) return false;
@@ -250,31 +257,66 @@ export default function ExplorePage({
     changeTab('My Events');
   };
 
-  const handleCreatedEvent = (newEvent) => {
+  const handleCreatedEvent = async (eventPayload) => {
     if (propOnCreatedEvent) {
-      propOnCreatedEvent(newEvent);
-    } else {
-      setLocalEvents((prev) => [...prev, newEvent]);
+      return propOnCreatedEvent(eventPayload);
     }
+
+    const localEvent = {
+      ...eventPayload,
+      id: Date.now(),
+      maxParticipants: Number(eventPayload.people),
+      people: `${eventPayload.people} persons`,
+      image: eventPayload.photo,
+      attendeesCount: 1,
+      participants: [],
+      host: user?.username || "Event host",
+      createdByUser: true,
+    };
+    setLocalEvents((previousEvents) => [...previousEvents, localEvent]);
+    return localEvent;
   };
 
-  const handleJoinEvent = (event) => {
-    if (joinedEventIds.has(event.id)) return;
+  const handleJoinEvent = async (event) => {
+    if (
+      event.createdByUser ||
+      joinedEventIds.has(event.id) ||
+      pendingJoinEventId === event.id
+    ) {
+      return;
+    }
 
     const participantCount =
       participantCounts[event.id] ?? getEventParticipantCount(event);
     if (participantCount >= getEventCapacity(event)) return;
 
-    const joinedCount = participantCount + 1;
-    setParticipantCounts((counts) => ({ ...counts, [event.id]: joinedCount }));
-    if (propOnJoinEvent) {
-      propOnJoinEvent(event);
-    } else {
-      setLocalJoinedEventIds((ids) => new Set(ids).add(event.id));
+    setPendingJoinEventId(event.id);
+    setEventActionError("");
+    try {
+      const updatedEvent = propOnJoinEvent
+        ? await propOnJoinEvent(event)
+        : {
+            ...event,
+            attendeesCount: participantCount + 1,
+          };
+      const joinedCount = getEventParticipantCount(updatedEvent);
+      setParticipantCounts((counts) => ({
+        ...counts,
+        [event.id]: joinedCount,
+      }));
+      if (!propOnJoinEvent) {
+        setLocalJoinedEventIds((ids) => new Set(ids).add(event.id));
+      }
+      setPreviewEvent(null);
+      setActiveEvent(null);
+      setJoinedEvent({ ...updatedEvent, joinedCount });
+    } catch (error) {
+      setEventActionError(
+        error instanceof Error ? error.message : "Could not join this event.",
+      );
+    } finally {
+      setPendingJoinEventId(null);
     }
-    setPreviewEvent(null);
-    setActiveEvent(null);
-    setJoinedEvent({ ...event, joinedCount });
   };
 
   const handleEventDetails = (event) => {
@@ -293,6 +335,7 @@ export default function ExplorePage({
           events={filteredEvents}
           participantCounts={participantCounts}
           joinedEventIds={joinedEventIds}
+          pendingJoinEventId={pendingJoinEventId}
           previewEvent={previewEvent}
           onMapClick={handleMapClick}
           onEventSelect={(event) => {
@@ -323,6 +366,7 @@ export default function ExplorePage({
         <AppHeader
           fixed
           activeTab={activeTab}
+          user={user}
           onTabChange={changeTab}
           isDark={isDark}
           action="filters"
@@ -336,6 +380,51 @@ export default function ExplorePage({
             setActiveEvent(null);
           }}
         />
+
+        {eventsLoading ? (
+          <div
+            aria-live="polite"
+            className="pointer-events-auto fixed top-[96px] left-1/2 z-20 -translate-x-1/2 rounded-2xl border border-white/10 bg-[#11161D]/95 px-5 py-3 text-sm text-white shadow-xl"
+            role="status"
+          >
+            Loading events...
+          </div>
+        ) : eventsError ? (
+          <div
+            className="pointer-events-auto fixed top-[96px] left-1/2 z-20 flex -translate-x-1/2 items-center gap-4 rounded-2xl border border-red-300/30 bg-[#11161D]/95 px-5 py-3 text-sm text-white shadow-xl"
+            role="alert"
+          >
+            <span>Could not load events: {eventsError}</span>
+            <button
+              className="shrink-0 font-semibold text-[#FF7FC0] underline"
+              onClick={onRetryEvents}
+              type="button"
+            >
+              Try again
+            </button>
+          </div>
+        ) : filteredEvents.length === 0 ? (
+          <div
+            aria-live="polite"
+            className="pointer-events-auto fixed top-[96px] left-1/2 z-20 flex -translate-x-1/2 items-center gap-4 rounded-2xl border border-white/10 bg-[#11161D]/95 px-5 py-3 text-sm text-white shadow-xl"
+            role="status"
+          >
+            <span>
+              {events.length === 0
+                ? "No upcoming events are available yet."
+                : "No events match the selected filters."}
+            </span>
+            {events.length > 0 && (
+              <button
+                className="shrink-0 font-semibold text-[#FF7FC0] underline"
+                onClick={handleClearEventFilters}
+                type="button"
+              >
+                Clear filters
+              </button>
+            )}
+          </div>
+        ) : null}
 
         {/* НАЖАТИЕ НА ЭТОТ РОЗОВЫЙ ПЛЮСИК ОТКРЫВАЕТ ВЕСЬ МАСТЕР 1/5 */}
         <button 
@@ -401,7 +490,7 @@ export default function ExplorePage({
             <div className="flex items-center gap-2 px-4 py-2 rounded-full bg-white/90 dark:bg-[#11161D]/80 border border-gray-100 dark:border-white/10 backdrop-blur-md shadow-md transition-colors">
               <span className="w-2 h-2 rounded-full bg-[#ff7fc0] animate-pulse"></span>
               <span className="font-medium text-gray-900 dark:text-white">
-                {filteredEvents.length} {filteredEvents.length === 1 ? 'event' : 'events'} in this area
+                {filteredEvents.length} {filteredEvents.length === 1 ? 'event' : 'events'}
               </span>
               <span className="text-gray-400 dark:text-white/40">Select a dot or click map to add</span>
             </div>
@@ -418,8 +507,11 @@ export default function ExplorePage({
       {activeEvent && (
         <EventDetailsPanel
           key={activeEvent.id}
+          accessToken={accessToken}
           event={activeEvent}
           isDark={isDark}
+          isJoining={pendingJoinEventId === activeEvent.id}
+          isOwner={activeEvent.createdByUser}
           participantCount={
             participantCounts[activeEvent.id] ??
             getEventParticipantCount(activeEvent)
@@ -428,6 +520,22 @@ export default function ExplorePage({
           onClose={() => setActiveEvent(null)}
           onJoin={handleJoinEvent}
         />
+      )}
+
+      {eventActionError && (
+        <div
+          className="pointer-events-auto fixed bottom-20 left-1/2 z-50 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 rounded-xl border border-red-300/30 bg-[#11161D]/95 px-4 py-3 text-xs text-white shadow-xl"
+          role="alert"
+        >
+          <span>{eventActionError}</span>
+          <button
+            className="shrink-0 font-semibold text-[#FF7FC0] underline"
+            onClick={() => setEventActionError("")}
+            type="button"
+          >
+            Dismiss
+          </button>
+        </div>
       )}
 
       {/* 3. ПОШАГОВОЕ МОДАЛЬНОЕ ОКНО СОЗДАНИЯ ИВЕНТА И УСПЕХА */}

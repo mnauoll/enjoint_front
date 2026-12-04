@@ -8,6 +8,22 @@ const WEEKDAY_NAMES = [
   "saturday",
 ];
 
+export function adaptMapEvent(event) {
+  if (
+    !event ||
+    !Number.isFinite(event.id) ||
+    !Number.isFinite(event.lat) ||
+    !Number.isFinite(event.lng)
+  ) {
+    throw new Error("The events API returned an event with invalid ID or coordinates.");
+  }
+
+  return {
+    ...event,
+    image: event.photo || null,
+  };
+}
+
 export function getEventCapacity(event) {
   if (Number.isFinite(Number(event.maxParticipants))) {
     return Number(event.maxParticipants);

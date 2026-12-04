@@ -12,6 +12,8 @@ export default function EventPreviewCard({
   isDark,
   participantCount: participantCountOverride,
   isJoined,
+  isOwner = false,
+  isJoining = false,
   onClose,
   onSeeMore,
   onJoin,
@@ -26,7 +28,6 @@ export default function EventPreviewCard({
   };
 
   const handleJoin = () => {
-    onClose();
     onJoin(event);
   };
 
@@ -86,11 +87,19 @@ export default function EventPreviewCard({
         </button>
         <button
           className="h-9 flex-1 rounded-full bg-gradient-to-r from-[#ff7fc0] to-[#ff813e] text-xs font-semibold text-[#171717] transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50"
-          disabled={isJoined || participantCount >= capacity}
+          disabled={isOwner || isJoined || participantCount >= capacity || isJoining}
           onClick={handleJoin}
           type="button"
         >
-          {isJoined ? "Joined" : participantCount >= capacity ? "Full" : "Join"}
+          {isOwner
+            ? "Your event"
+            : isJoining
+              ? "Joining..."
+              : isJoined
+                ? "Joined"
+                : participantCount >= capacity
+                  ? "Full"
+                  : "Join"}
         </button>
       </div>
     </article>

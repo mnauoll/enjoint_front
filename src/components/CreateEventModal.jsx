@@ -14,6 +14,13 @@ import {
 import { EVENT_TYPES } from '../data/eventTypes';
 
 const STEPS = ['Basics', 'Date & time', 'Location', 'People', 'Review'];
+const MAX_EVENT_PHOTO_BYTES = 1024 * 1024;
+const ALLOWED_EVENT_PHOTO_TYPES = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/gif',
+]);
 const EMPTY_EVENT_FORM = {
   title: '',
   description: '',
@@ -63,6 +70,16 @@ function getTodayDate() {
 function formatEventDate(date) {
   const { year, month, day } = getLocalDateParts(date);
   return `${String(day).padStart(2, '0')}.${String(month + 1).padStart(2, '0')}.${year}`;
+}
+
+function getEventPhotoValidationError(file) {
+  if (!ALLOWED_EVENT_PHOTO_TYPES.has(file.type)) {
+    return 'Choose a JPEG, PNG, WebP, or GIF image.';
+  }
+  if (file.size > MAX_EVENT_PHOTO_BYTES) {
+    return 'Event photos must be 1 MiB or smaller.';
+  }
+  return '';
 }
 
 function Field({
@@ -629,7 +646,15 @@ export default function CreateEventModal({
         coordinates = [latitude, longitude];
       }
 
-      const image = formData.photo
+      const photoError = formData.photo
+        ? getEventPhotoValidationError(formData.photo)
+        : '';
+      if (photoError) {
+        setValidationError(photoError);
+        return;
+      }
+
+      const photo = formData.photo
         ? await new Promise((resolve, reject) => {
             const reader = new FileReader();
             reader.onload = () => {
@@ -639,32 +664,37 @@ export default function CreateEventModal({
             reader.onerror = () => reject(new Error('The selected event photo could not be read.'));
             reader.readAsDataURL(formData.photo);
           })
-        : '';
-      const newEvent = {
-        id: Date.now(),
-        ...formData,
+        : null;
+      const eventPayload = {
         title: formData.title.trim(),
-        city: locationMode === 'manual' ? formData.city.trim() : '',
+        description: formData.description.trim() || null,
+        comments: formData.comments.trim() || null,
+        photo,
+        category: formData.type,
+        date: formData.date,
+        time: formData.time,
+        city: locationMode === 'manual' ? formData.city.trim() : undefined,
         address:
           locationMode === 'choose'
             ? pickedLocationAddress || `Selected location (${coordinates[0].toFixed(5)}, ${coordinates[1].toFixed(5)})`
             : formData.address.trim(),
-        category: formData.type,
-        maxParticipants: Number(formData.people),
-        people: `${formData.people} persons`,
-        image,
-        photo: null,
         lat: coordinates[0],
         lng: coordinates[1],
+        people: Number(formData.people),
+        womenOnly: formData.womenOnly,
       };
 
-      onCreatedEvent(newEvent);
-      setCreatedEvent(newEvent);
+      const createdEvent = await onCreatedEvent(eventPayload);
+      setCreatedEvent(createdEvent);
       setValidationError('');
       setStep('success');
     } catch (error) {
       console.error('Unable to create event:', error);
-      setValidationError('The event could not be created. Please try again.');
+      setValidationError(
+        error instanceof Error
+          ? error.message
+          : 'The event could not be created. Please try again.',
+      );
     } finally {
       setIsCreating(false);
     }
@@ -968,12 +998,18 @@ export default function CreateEventModal({
                     <ImagePlus className="h-4 w-4" size={16} style={{ width: 'clamp(12px, .85vw, 16px)', height: 'clamp(12px, .85vw, 16px)' }} />
                     <span>{photoName || 'Add an event photo'}</span>
                     <input
-                      accept="image/*"
+                      accept="image/jpeg,image/png,image/webp,image/gif"
                       className="sr-only"
                       id="event-photo"
                       onChange={(event) => {
                         const file = event.target.files?.[0];
                         if (!file) return;
+                        const photoError = getEventPhotoValidationError(file);
+                        if (photoError) {
+                          setValidationError(photoError);
+                          event.target.value = '';
+                          return;
+                        }
                         setPhotoName(file.name);
                         handleChange('photo', file);
                       }}
@@ -981,6 +1017,9 @@ export default function CreateEventModal({
                       type="file"
                     />
                   </label>
+                  <p className="mt-1 text-[9px] text-[#858991] dark:text-white/45">
+                    JPEG, PNG, WebP, or GIF · 1 MiB maximum
+                  </p>
                 </div>
               </>
             )}

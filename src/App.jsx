@@ -5,10 +5,16 @@ import FriendsPage from "./pages/FriendsPage";
 import MyEventsPage from "./pages/MyEventsPage";
 import SettingsPage from "./pages/SettingsPage";
 import {
+  adaptMapEvent,
+  getEventCapacity,
   getEventParticipantCount,
   isEventVisibleToGender,
 } from "./components/events/eventUtils";
-import { DEMO_EVENTS } from "./data/demoEvents";
+import { apiRequest } from "./api";
+
+function upsertEvent(events, event) {
+  return [...events.filter((currentEvent) => currentEvent.id !== event.id), event];
+}
 
 function getSavedProfileGender() {
   try {
@@ -20,11 +26,20 @@ function getSavedProfileGender() {
   }
 }
 
-function App() {
+function App({ accessToken, onSessionEnded, onUserUpdated, user }) {
   const [activeTab, setActiveTab] = useState("Explore Map");
-  const [events, setEvents] = useState(DEMO_EVENTS);
-  const [userGender, setUserGender] = useState(getSavedProfileGender);
-  const [joinedEventIds, setJoinedEventIds] = useState(() => new Set());
+  const [events, setEvents] = useState([]);
+  const [eventsLoading, setEventsLoading] = useState(true);
+  const [eventsError, setEventsError] = useState("");
+  const [eventsRetryCount, setEventsRetryCount] = useState(0);
+  const [myEventGroups, setMyEventGroups] = useState({
+    joined: [],
+    created: [],
+    history: [],
+  });
+  const [userGender, setUserGender] = useState(
+    () => user?.gender || getSavedProfileGender(),
+  );
   const [shouldOpenCreateEvent, setShouldOpenCreateEvent] = useState(false);
   const [chatRequest, setChatRequest] = useState(null);
   const [isDark, setIsDark] = useState(() => {
@@ -45,60 +60,227 @@ function App() {
     }
   }, [isDark]);
 
-  const handleCreatedEvent = (event) => {
+  useEffect(() => {
+    let isActive = true;
+
+    Promise.all([
+      apiRequest("/events/map", { token: accessToken }),
+      apiRequest("/events/mine?scope=joined", { token: accessToken }),
+      apiRequest("/events/mine?scope=created", { token: accessToken }),
+      apiRequest("/events/mine?scope=history", { token: accessToken }),
+    ])
+      .then(([mapResult, joinedResult, createdResult, historyResult]) => {
+        if (
+          !Array.isArray(mapResult) ||
+          !Array.isArray(joinedResult) ||
+          !Array.isArray(createdResult) ||
+          !Array.isArray(historyResult)
+        ) {
+          throw new Error("The events API returned an invalid response.");
+        }
+
+        const mapEvents = mapResult.map(adaptMapEvent);
+        const joinedEvents = joinedResult.map(adaptMapEvent);
+        const createdEvents = createdResult.map((event) => ({
+          ...adaptMapEvent(event),
+          createdByUser: true,
+        }));
+        const historyEvents = historyResult.map(adaptMapEvent);
+
+        if (isActive) {
+          setEvents((currentEvents) => {
+            const mapEventIds = new Set(mapEvents.map((event) => event.id));
+            const createdEventIds = new Set([
+              ...createdEvents.map((event) => event.id),
+              ...currentEvents
+                .filter((event) => event.createdByUser)
+                .map((event) => event.id),
+            ]);
+            const locallyCreatedMapEvents = currentEvents.filter(
+              (event) =>
+                event.createdByUser && !mapEventIds.has(event.id),
+            );
+
+            return [
+              ...mapEvents.map((event) => ({
+                ...event,
+                createdByUser: createdEventIds.has(event.id),
+              })),
+              ...locallyCreatedMapEvents,
+            ];
+          });
+          setMyEventGroups((currentGroups) => {
+            const fetchedCreatedIds = new Set(
+              createdEvents.map((event) => event.id),
+            );
+            const locallyCreatedEvents = currentGroups.created.filter(
+              (event) =>
+                event.createdByUser && !fetchedCreatedIds.has(event.id),
+            );
+            const mergedCreatedEvents = [
+              ...createdEvents,
+              ...locallyCreatedEvents,
+            ];
+
+            return {
+              joined: joinedEvents,
+              created: mergedCreatedEvents,
+              history: historyEvents,
+            };
+          });
+        }
+      })
+      .catch((error) => {
+        if (isActive) {
+          setEvents((currentEvents) =>
+            currentEvents.filter((event) => event.createdByUser),
+          );
+          setEventsError(error.message);
+        }
+      })
+      .finally(() => {
+        if (isActive) setEventsLoading(false);
+      });
+
+    return () => {
+      isActive = false;
+    };
+  }, [accessToken, eventsRetryCount]);
+
+  const handleCreatedEvent = async (eventPayload) => {
+    const result = await apiRequest("/events/", {
+      method: "POST",
+      token: accessToken,
+      body: JSON.stringify(eventPayload),
+    });
+    const createdEvent = { ...adaptMapEvent(result), createdByUser: true };
     setEvents((currentEvents) => [
-      ...currentEvents,
-      { ...event, createdByUser: true },
+      ...currentEvents.filter((event) => event.id !== createdEvent.id),
+      createdEvent,
     ]);
+    setMyEventGroups((currentGroups) => ({
+      ...currentGroups,
+      created: upsertEvent(currentGroups.created, createdEvent),
+    }));
+    return createdEvent;
   };
 
-  const handleJoinEvent = (event) => {
-    setJoinedEventIds((currentIds) => {
-      if (currentIds.has(event.id)) return currentIds;
-      return new Set(currentIds).add(event.id);
+  const handleJoinEvent = async (event) => {
+    if (event.createdByUser) {
+      throw new Error("You are hosting this event and already have a place.");
+    }
+    if (joinedEventIds.has(event.id)) {
+      throw new Error("You have already joined this event.");
+    }
+
+    const result = await apiRequest(
+      `/events/${event.id}/participants/me`,
+      { method: "POST", token: accessToken },
+    );
+    const updatedEvent = adaptMapEvent(result);
+    setEvents((currentEvents) =>
+      currentEvents.map((currentEvent) =>
+        currentEvent.id === updatedEvent.id
+          ? { ...currentEvent, ...updatedEvent }
+          : currentEvent,
+      ),
+    );
+    setMyEventGroups((currentGroups) => ({
+      ...currentGroups,
+      joined: upsertEvent(currentGroups.joined, updatedEvent),
+    }));
+    return updatedEvent;
+  };
+
+  const handleLeaveEvent = async (eventId) => {
+    if (myEventGroups.created.some((event) => event.id === eventId)) {
+      throw new Error("The event owner cannot leave their own event.");
+    }
+
+    const result = await apiRequest(
+      `/events/${eventId}/participants/me`,
+      { method: "DELETE", token: accessToken },
+    );
+    const updatedEvent = adaptMapEvent(result);
+    setEvents((currentEvents) =>
+      currentEvents.map((event) =>
+        event.id === updatedEvent.id ? { ...event, ...updatedEvent } : event,
+      ),
+    );
+    setMyEventGroups((currentGroups) => ({
+      ...currentGroups,
+      joined: currentGroups.joined.filter((event) => event.id !== eventId),
+    }));
+    return updatedEvent;
+  };
+
+  const handleUpdateEvent = async (event) => {
+    const result = await apiRequest(`/events/${event.id}`, {
+      method: "PATCH",
+      token: accessToken,
+      body: JSON.stringify({
+        title: event.title.trim(),
+        description: event.description?.trim() || null,
+        comments: event.comments?.trim() || null,
+        category: event.category || event.type,
+        date: event.date,
+        time: event.time,
+        city: event.city || "Poznań",
+        address: event.address,
+        lat: event.lat,
+        lng: event.lng,
+        people: getEventCapacity(event),
+        womenOnly: Boolean(event.womenOnly),
+      }),
     });
+    const updatedEvent = adaptMapEvent(result);
+    const isUpcoming = updatedEvent.status === "published";
 
     setEvents((currentEvents) =>
-      currentEvents.map((currentEvent) => {
-        if (currentEvent.id !== event.id) return currentEvent;
-        if (joinedEventIds.has(event.id)) return currentEvent;
-
-        const participants = currentEvent.participants || [];
-        return {
-          ...currentEvent,
-          attendeesCount: getEventParticipantCount(currentEvent) + 1,
-          participants: [...participants, "Alex Morgan"],
-        };
-      }),
+      isUpcoming
+        ? currentEvents.map((currentEvent) =>
+            currentEvent.id === updatedEvent.id
+              ? { ...currentEvent, ...updatedEvent, createdByUser: true }
+              : currentEvent,
+          )
+        : currentEvents.filter((currentEvent) => currentEvent.id !== updatedEvent.id),
     );
+    setMyEventGroups((currentGroups) => ({
+      ...currentGroups,
+      created: isUpcoming
+        ? upsertEvent(currentGroups.created, {
+            ...updatedEvent,
+            createdByUser: true,
+          })
+        : currentGroups.created.filter(
+            (currentEvent) => currentEvent.id !== updatedEvent.id,
+          ),
+      history: isUpcoming
+        ? currentGroups.history
+        : upsertEvent(currentGroups.history, updatedEvent),
+    }));
+    return updatedEvent;
   };
 
-  const handleLeaveEvent = (eventId) => {
-    setJoinedEventIds((currentIds) => {
-      const nextIds = new Set(currentIds);
-      nextIds.delete(eventId);
-      return nextIds;
+  const handleDeleteEvent = async (eventId) => {
+    await apiRequest(`/events/${eventId}`, {
+      method: "DELETE",
+      token: accessToken,
     });
     setEvents((currentEvents) =>
-      currentEvents.map((event) => {
-        if (event.id !== eventId) return event;
-        const participants = event.participants || [];
-        return {
-          ...event,
-          attendeesCount: Math.max(0, getEventParticipantCount(event) - 1),
-          participants: participants.filter((participant) => participant !== "Alex Morgan"),
-        };
-      }),
+      currentEvents.filter((event) => event.id !== eventId),
     );
+    setMyEventGroups((currentGroups) => ({
+      joined: currentGroups.joined.filter((event) => event.id !== eventId),
+      created: currentGroups.created.filter((event) => event.id !== eventId),
+      history: currentGroups.history.filter((event) => event.id !== eventId),
+    }));
   };
 
-  const handleDeleteEvent = (eventId) => {
-    setEvents((currentEvents) => currentEvents.filter((event) => event.id !== eventId));
-    setJoinedEventIds((currentIds) => {
-      const nextIds = new Set(currentIds);
-      nextIds.delete(eventId);
-      return nextIds;
-    });
+  const handleRetryEvents = () => {
+    setEventsLoading(true);
+    setEventsError("");
+    setEventsRetryCount((count) => count + 1);
   };
 
   const handleCreateFromMyEvents = () => {
@@ -109,7 +291,7 @@ function App() {
   const handleCreateEventRequestHandled = () => setShouldOpenCreateEvent(false);
 
   const handleOpenEventChat = (event) => {
-    const host = event.host || "Alex Morgan";
+    const host = event.host || "Event host";
     const initials = event.title
       .split(/\s+/)
       .map((word) => word[0])
@@ -147,6 +329,9 @@ function App() {
   };
 
   const visibleEvents = events.filter((event) => isEventVisibleToGender(event, userGender));
+  const joinedEventIds = new Set(
+    myEventGroups.joined.map((event) => event.id),
+  );
   const inviteableEvents = visibleEvents.filter(
     (event) => event.createdByUser || joinedEventIds.has(event.id),
   );
@@ -155,35 +340,41 @@ function App() {
     <>
       {activeTab === "Friends" ? (
         <FriendsPage
+          accessToken={accessToken}
           isDark={isDark}
           setIsDark={setIsDark}
           onTabChange={setActiveTab}
           events={inviteableEvents}
           onOpenChat={handleOpenFriendChat}
+          user={user}
         />
       ) : activeTab === "My Events" ? (
         <MyEventsPage
-          events={visibleEvents}
-          joinedEventIds={joinedEventIds}
+          accessToken={accessToken}
+          eventGroups={myEventGroups}
+          eventsError={eventsError}
+          eventsLoading={eventsLoading}
           isDark={isDark}
+          onRetryEvents={handleRetryEvents}
           setIsDark={setIsDark}
           onTabChange={setActiveTab}
           onCreateEvent={handleCreateFromMyEvents}
-          onUpdateEvent={(updatedEvent) =>
-            setEvents((currentEvents) =>
-              currentEvents.map((event) => event.id === updatedEvent.id ? updatedEvent : event),
-            )
-          }
+          onUpdateEvent={handleUpdateEvent}
           onDeleteEvent={handleDeleteEvent}
           onLeaveEvent={handleLeaveEvent}
           onOpenChat={handleOpenEventChat}
+          user={user}
         />
       ) : activeTab === "Settings" ? (
         <SettingsPage
+          accessToken={accessToken}
           isDark={isDark}
+          onUserUpdated={onUserUpdated}
+          onSessionEnded={onSessionEnded}
           setIsDark={setIsDark}
           onTabChange={setActiveTab}
           onProfileSaved={(profile) => setUserGender(profile.gender)}
+          user={user}
         />
       ) : activeTab === "Chat" ? (
         <Chat
@@ -192,6 +383,7 @@ function App() {
           onTabChange={setActiveTab}
           chatRequest={chatRequest}
           onChatRequestHandled={() => setChatRequest(null)}
+          user={user}
         />
       ) : (
         <ExplorePage
@@ -203,9 +395,14 @@ function App() {
           onOpenChat={handleOpenEventChat}
           shouldOpenCreateEvent={shouldOpenCreateEvent}
           onCreateEventRequestHandled={handleCreateEventRequestHandled}
+          accessToken={accessToken}
           isDark={isDark}
           onTabChange={setActiveTab}
           setIsDark={setIsDark}
+          user={user}
+          eventsError={eventsError}
+          eventsLoading={eventsLoading}
+          onRetryEvents={handleRetryEvents}
         />
       )}
     </>

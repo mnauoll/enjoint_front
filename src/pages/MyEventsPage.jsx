@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import {
   CalendarDays,
   Check,
@@ -26,7 +26,7 @@ import {
   getEventPrice,
   getEventSchedule,
 } from "../components/events/eventUtils";
-import { DEMO_EVENT_HISTORY } from "../data/demoEventHistory";
+import EventParticipantsList from "../components/events/EventParticipantsList";
 
 const TABS = [
   { id: "joined", label: "Joined" },
@@ -65,7 +65,7 @@ function EventSummary({ event, isDark, history = false }) {
         {" · "}
         {event.womenOnly ? "Women only" : getEventPrice(event)}
         {" · Hosted by "}
-        {event.host || (event.createdByUser ? "Alex Morgan" : "Event host")}
+        {event.host || (event.createdByUser ? "You" : "Event host")}
       </p>
     </div>
   );
@@ -111,7 +111,7 @@ function Dialog({ title, children, isDark, onClose, labelledBy, variant = "defau
   );
 }
 
-function EventEditDialog({ event, isDark, onClose, onSave }) {
+function EventEditDialog({ event, error, isDark, isSaving, onClose, onSave }) {
   const [values, setValues] = useState({
     title: event.title || "",
     description: event.description || "",
@@ -183,6 +183,11 @@ function EventEditDialog({ event, isDark, onClose, onSave }) {
           });
         }}
       >
+        {error && (
+          <p className="text-xs text-red-500 sm:col-span-2" role="alert">
+            Could not save event: {error}
+          </p>
+        )}
         <label className="grid gap-1 text-xs font-medium">
           Event name
           <input
@@ -280,11 +285,11 @@ function EventEditDialog({ event, isDark, onClose, onSave }) {
           />
         </label>
         <div className="flex justify-end gap-2 pt-2 sm:col-span-2">
-          <button className="h-10 rounded-full border border-current/15 px-5 text-xs font-semibold" onClick={onClose} type="button">
+          <button className="h-10 rounded-full border border-current/15 px-5 text-xs font-semibold" disabled={isSaving} onClick={onClose} type="button">
             Cancel
           </button>
-          <button className="h-10 rounded-full bg-gradient-to-r from-[#ff7fc0] to-[#ff813e] px-5 text-xs font-bold text-[#171219]" type="submit">
-            Save changes
+          <button className="h-10 rounded-full bg-gradient-to-r from-[#ff7fc0] to-[#ff813e] px-5 text-xs font-bold text-[#171219] disabled:cursor-not-allowed disabled:opacity-60" disabled={isSaving} type="submit">
+            {isSaving ? "Saving..." : "Save changes"}
           </button>
         </div>
       </form>
@@ -313,9 +318,9 @@ function EventEditDialog({ event, isDark, onClose, onSave }) {
   );
 }
 
-function ConfirmDialog({ event, isDark, action, onClose, onConfirm }) {
+function ConfirmDialog({ event, isDark, action, error, isActing, onClose, onConfirm }) {
   const isDelete = action === "delete";
-  const title = isDelete ? "Delete event and group chat?" : "Leave this event?";
+  const title = isDelete ? "Delete event?" : "Leave this event?";
 
   return (
     <Dialog isDark={isDark} labelledBy="confirm-event-title" onClose={onClose} title={title}>
@@ -324,23 +329,25 @@ function ConfirmDialog({ event, isDark, action, onClose, onConfirm }) {
           ? `${event.title} will be removed from the map and My Events. This action cannot be undone.`
           : `You will no longer be on the participant list for ${event.title}.`}
       </p>
+      {error && <p className="mt-3 text-xs text-red-500" role="alert">{error}</p>}
       <div className="mt-5 flex justify-end gap-2">
-        <button className="h-10 rounded-full border border-current/15 px-5 text-xs font-semibold" onClick={onClose} type="button">
+        <button className="h-10 rounded-full border border-current/15 px-5 text-xs font-semibold" disabled={isActing} onClick={onClose} type="button">
           Cancel
         </button>
         <button
-          className={`h-10 rounded-full px-5 text-xs font-bold text-white ${isDelete ? "bg-[#c92d4b]" : "bg-[#303843]"}`}
+          className={`h-10 rounded-full px-5 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-60 ${isDelete ? "bg-[#c92d4b]" : "bg-[#303843]"}`}
+          disabled={isActing}
           onClick={onConfirm}
           type="button"
         >
-          {isDelete ? "Delete event and chat" : "Leave event"}
+          {isActing ? "Working..." : isDelete ? "Delete event" : "Leave event"}
         </button>
       </div>
     </Dialog>
   );
 }
 
-function EventDetailsDialog({ event, isDark, onClose }) {
+function EventDetailsDialog({ accessToken, event, isDark, onClose }) {
   const mutedText = isDark ? "text-[#aeb5c0]" : "text-gray-500";
   return (
     <Dialog isDark={isDark} labelledBy="event-details-title" onClose={onClose} title="Event details">
@@ -352,6 +359,12 @@ function EventDetailsDialog({ event, isDark, onClose }) {
           {event.comments}
         </p>
       )}
+      <EventParticipantsList
+        accessToken={accessToken}
+        eventId={event.id}
+        isDark={isDark}
+        participantCount={getEventParticipantCount(event)}
+      />
     </Dialog>
   );
 }
@@ -359,7 +372,10 @@ function EventDetailsDialog({ event, isDark, onClose }) {
 function EventCard({ event, isDark, kind, onAction }) {
   const [showRatings, setShowRatings] = useState(false);
   const [ratings, setRatings] = useState({});
-  const people = event.participants || [event.host || "Event host"];
+  const people = (event.participants || [event.host || "Event host"]).map(
+    (person) =>
+      typeof person === "string" ? person : person.username || "Event participant",
+  );
   const mutedText = isDark ? "text-[#aeb5c0]" : "text-gray-500";
   const cardClass = `rounded-2xl border p-3.5 sm:p-4 ${isDark ? "border-[#29313b] bg-[#11161d]" : "border-gray-200 bg-white"}`;
   const buttonClass = "flex h-10 items-center justify-center gap-1.5 rounded-full border border-current/15 px-4 text-[11px] font-semibold transition hover:border-[#ff7fc0] sm:px-5";
@@ -389,6 +405,7 @@ function EventCard({ event, isDark, kind, onAction }) {
         )}
         {kind === "created" && (
           <>
+            <button className={buttonClass} onClick={() => onAction("details", event)} type="button">View details</button>
             <button className={primaryButtonClass} onClick={() => onAction("edit", event)} type="button">
               <Pencil size={14} /> Edit event
             </button>
@@ -448,8 +465,11 @@ function EventCard({ event, isDark, kind, onAction }) {
 }
 
 export default function MyEventsPage({
-  events = [],
-  joinedEventIds = new Set(),
+  accessToken,
+  eventGroups = { joined: [], created: [], history: [] },
+  eventsError = "",
+  eventsLoading = false,
+  onRetryEvents,
   isDark,
   setIsDark,
   onTabChange,
@@ -458,48 +478,73 @@ export default function MyEventsPage({
   onDeleteEvent,
   onLeaveEvent,
   onOpenChat,
+  user,
 }) {
   const [activeSection, setActiveSection] = useState("joined");
   const [selectedEvent, setSelectedEvent] = useState(null);
   const [dialog, setDialog] = useState(null);
   const [notice, setNotice] = useState("");
-
-  const eventGroups = useMemo(() => {
-    const joined = events.filter((event) => joinedEventIds.has(event.id) && !event.createdByUser);
-    const created = events.filter((event) => event.createdByUser);
-    return { joined, created, history: DEMO_EVENT_HISTORY };
-  }, [events, joinedEventIds]);
+  const [actionError, setActionError] = useState("");
+  const [isActing, setIsActing] = useState(false);
 
   const currentEvents = eventGroups[activeSection];
   const heading = activeSection === "created"
     ? `Created by you · ${currentEvents.length} ${currentEvents.length === 1 ? "upcoming event" : "upcoming events"}`
     : activeSection === "history"
-      ? "October 2026 · Past events"
+      ? "Past events"
       : `Upcoming · ${currentEvents.length} ${currentEvents.length === 1 ? "event" : "events"}`;
 
   const handleAction = (action, event) => {
     setNotice("");
+    setActionError("");
     if (action === "details") setSelectedEvent(event);
     else if (action === "edit" || action === "delete" || action === "leave") setDialog({ action, event });
     else if (action === "chat") onOpenChat(event);
     else if (action === "invite") onTabChange("Friends");
   };
 
-  const handleConfirm = () => {
-    if (dialog.action === "delete") {
-      onDeleteEvent(dialog.event.id);
-      setNotice(`“${dialog.event.title}” was deleted.`);
-    } else {
-      onLeaveEvent(dialog.event.id);
-      setNotice(`You left “${dialog.event.title}”.`);
+  const handleConfirm = async () => {
+    setIsActing(true);
+    setActionError("");
+    try {
+      if (dialog.action === "delete") {
+        await onDeleteEvent(dialog.event.id);
+        setNotice(`“${dialog.event.title}” was deleted.`);
+      } else {
+        await onLeaveEvent(dialog.event.id);
+        setNotice(`You left “${dialog.event.title}”.`);
+      }
+      setDialog(null);
+    } catch (error) {
+      setActionError(
+        error instanceof Error ? error.message : "The event action failed.",
+      );
+    } finally {
+      setIsActing(false);
     }
-    setDialog(null);
+  };
+
+  const handleSave = async (updatedEvent) => {
+    setIsActing(true);
+    setActionError("");
+    try {
+      await onUpdateEvent(updatedEvent);
+      setNotice(`“${updatedEvent.title}” was updated.`);
+      setDialog(null);
+    } catch (error) {
+      setActionError(
+        error instanceof Error ? error.message : "Could not update this event.",
+      );
+    } finally {
+      setIsActing(false);
+    }
   };
 
   return (
     <main className="min-h-screen bg-[#f7f8fa] font-rubik text-[#262626] transition-colors dark:bg-[#0b0f14] dark:text-white">
       <AppHeader
         activeTab="My Events"
+        user={user}
         fixed
         isDark={isDark}
         onTabChange={onTabChange}
@@ -549,7 +594,18 @@ export default function MyEventsPage({
         <section aria-label={`${TABS.find((tab) => tab.id === activeSection)?.label} events`} className="flex flex-col gap-3">
           <h2 className="text-sm font-semibold">{heading}</h2>
           {notice && <p aria-live="polite" className="text-xs text-emerald-600 dark:text-emerald-400">{notice}</p>}
-          {currentEvents.length ? (
+          {eventsLoading ? (
+            <p aria-live="polite" className="py-8 text-center text-sm text-gray-500 dark:text-[#aeb5c0]" role="status">
+              Loading your events...
+            </p>
+          ) : eventsError ? (
+            <div className="flex flex-wrap items-center justify-center gap-3 rounded-2xl border border-red-300/30 p-6 text-center text-sm" role="alert">
+              <span>Could not load your events: {eventsError}</span>
+              <button className="font-semibold text-[#ff65ac] underline" onClick={onRetryEvents} type="button">
+                Try again
+              </button>
+            </div>
+          ) : currentEvents.length ? (
             currentEvents.map((event) => (
               <EventCard
                 event={event}
@@ -563,7 +619,11 @@ export default function MyEventsPage({
             <div className={`rounded-2xl border p-8 text-center ${isDark ? "border-[#29313b] bg-[#11161d]" : "border-gray-200 bg-white"}`}>
               <Users className="mx-auto text-[#ff65ac]" size={24} />
               <h3 className="mt-3 text-sm font-semibold">
-                {activeSection === "created" ? "You haven't created any events yet" : "No joined events yet"}
+                {activeSection === "created"
+                  ? "You haven't created any events yet"
+                  : activeSection === "history"
+                    ? "No past events yet"
+                    : "No joined events yet"}
               </h3>
               <p className={`mt-1 text-xs ${isDark ? "text-[#aeb5c0]" : "text-gray-500"}`}>
                 Explore the map to find a plan that sounds good.
@@ -587,26 +647,26 @@ export default function MyEventsPage({
       </div>
 
       {selectedEvent && (
-        <EventDetailsDialog event={selectedEvent} isDark={isDark} onClose={() => setSelectedEvent(null)} />
+        <EventDetailsDialog accessToken={accessToken} event={selectedEvent} isDark={isDark} onClose={() => setSelectedEvent(null)} />
       )}
       {dialog?.action === "edit" && (
         <EventEditDialog
           event={dialog.event}
+          error={actionError}
           isDark={isDark}
-          onClose={() => setDialog(null)}
-          onSave={(updatedEvent) => {
-            onUpdateEvent(updatedEvent);
-            setNotice(`“${updatedEvent.title}” was updated.`);
-            setDialog(null);
-          }}
+          isSaving={isActing}
+          onClose={() => !isActing && setDialog(null)}
+          onSave={handleSave}
         />
       )}
       {(dialog?.action === "delete" || dialog?.action === "leave") && (
         <ConfirmDialog
           action={dialog.action}
           event={dialog.event}
+          error={actionError}
           isDark={isDark}
-          onClose={() => setDialog(null)}
+          isActing={isActing}
+          onClose={() => !isActing && setDialog(null)}
           onConfirm={handleConfirm}
         />
       )}

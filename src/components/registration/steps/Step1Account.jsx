@@ -1,10 +1,13 @@
 import { useState } from "react";
 import { PrimaryButton, StepHeading } from "../RegistrationUI";
+import { apiRequest } from "../../../api";
 
 const Step1Account = ({ onNext, initialData }) => {
   const [formData, setFormData] = useState(
     initialData || { email: "", password: "", confirmPassword: "" },
   );
+  const [isRequestingCode, setIsRequestingCode] = useState(false);
+  const [requestError, setRequestError] = useState("");
 
   const [errors, setErrors] = useState({
     email: "",
@@ -21,8 +24,9 @@ const Step1Account = ({ onNext, initialData }) => {
     }
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    setRequestError("");
 
     let newErrors = { email: "", password: "", confirmPassword: "" };
     let hasError = false;
@@ -55,9 +59,20 @@ const Step1Account = ({ onNext, initialData }) => {
 
     setErrors(newErrors);
 
-    // Передаем валидные данные родителю и переходим на шаг 2
-    if (!hasError) {
-      onNext(formData);
+    if (hasError) return;
+
+    const email = formData.email.trim().toLowerCase();
+    setIsRequestingCode(true);
+    try {
+      await apiRequest("/auth/email-verifications", {
+        method: "POST",
+        body: JSON.stringify({ email }),
+      });
+      onNext({ ...formData, email });
+    } catch (error) {
+      setRequestError(error.message);
+    } finally {
+      setIsRequestingCode(false);
     }
   };
 
@@ -66,6 +81,11 @@ const Step1Account = ({ onNext, initialData }) => {
       <StepHeading title="Welcome">
         Create your account
       </StepHeading>
+      {requestError && (
+        <p role="alert" className="-mt-3 mb-2 text-center text-sm text-danger">
+          {requestError}
+        </p>
+      )}
 
       <form
         onSubmit={handleSubmit}
@@ -195,15 +215,11 @@ const Step1Account = ({ onNext, initialData }) => {
         </div>
 
         <div className="absolute inset-x-0 bottom-10 flex h-[86px] flex-col items-center justify-start">
-          <PrimaryButton type="submit">CREATE</PrimaryButton>
+          <PrimaryButton type="submit" disabled={isRequestingCode}>
+            {isRequestingCode ? "SENDING CODE..." : "CREATE"}
+          </PrimaryButton>
           <p className="mt-2 text-center text-[15px] font-normal text-ink dark:text-white">
-            Do you have an account?
-            <button
-              type="button"
-              className="ml-1 cursor-pointer border-0 bg-transparent font-[inherit] text-inherit underline dark:text-white"
-            >
-              Sign In
-            </button>
+            Sign in is not connected in this registration demo yet.
           </p>
         </div>
       </form>
